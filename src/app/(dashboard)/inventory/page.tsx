@@ -453,7 +453,9 @@ export default function InventoryPage() {
     const memo = autoSkuRef.current;
     const missing = slots.filter(s => !memo[`${prefix}:${s}`]);
     if (missing.length > 0) {
-      const codes = await pickFreeSkus(supabase, prefix, missing.length); // nunca falla
+      // El número tampoco puede estar usado con el prefijo de la otra tienda.
+      const allPrefixes = stores.map(s => storePrefix(s.name));
+      const codes = await pickFreeSkus(supabase, prefix, missing.length, allPrefixes); // nunca falla
       missing.forEach((s, i) => { memo[`${prefix}:${s}`] ??= codes[i]; });
     }
     return slots.map(s => memo[`${prefix}:${s}`]);

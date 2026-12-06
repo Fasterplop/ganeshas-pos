@@ -7,6 +7,12 @@
 // modelo quedaba sin esa talla. En un modelo de 20 tallas pasaba ~1 de cada 8
 // veces, y las empleadas tenían que buscar a mano cuál faltaba.
 //
+// Desde diciembre de 2026 el NÚMERO tampoco se repite entre tiendas: si existe
+// ROP-123456, no se crea JUG-123456 (el dueño vio dos productos distintos con
+// el mismo número). Por eso se comprueba el número con todos los prefijos
+// (`allPrefixes`), no solo con el propio. Los traslados crean variantes con
+// la misma regla, en SQL (db/codigos_01_sin_repetir.sql).
+//
 // La consulta mira la tabla entera, activos e inactivos, igual que el UNIQUE
 // (la lectura de products es USING (true) para cualquiera con sesión).
 //
@@ -16,17 +22,27 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+/** El número de siempre: 100000…999999. */
+function randomNumber(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
 /** Mismo formato de siempre: PREFIJO-100000…999999. */
 export function randomSku(prefix: string): string {
-  return `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
+  return `${prefix}-${randomNumber()}`;
 }
 
 const CHECK_TIMEOUT_MS = 8000;
 const CHUNK = 100;
 const MAX_ROUNDS = 5;
 
-/** De `codes`, los que ya tiene algún producto. null si no se pudo saber. */
-async function takenAmong(supabase: SupabaseClient, codes: string[]): Promise<Set<string> | null> {
+/** De `numbers`, los que ya usa algún producto con alguno de `prefixes`. null si no se pudo saber. */
+async function takenAmong(
+  supabase: SupabaseClient,
+  numbers: string[],
+  prefixes: string[],
+): Promise<Set<string> | null> {
+  const codes = numbers.flatMap(num => prefixes.map(p => `${p}-${num}`));
   const taken = new Set<string>();
   try {
     for (let i = 0; i < codes.length; i += CHUNK) {
@@ -36,7 +52,9 @@ async function takenAmong(supabase: SupabaseClient, codes: string[]): Promise<Se
         .in('sku_barcode', codes.slice(i, i + CHUNK))
         .abortSignal(AbortSignal.timeout(CHECK_TIMEOUT_MS));
       if (error) return null;
-      for (const r of (data ?? []) as { sku_barcode: string }[]) taken.add(r.sku_barcode);
+      for (const r of (data ?? []) as { sku_barcode: string }[]) {
+        taken.add(r.sku_barcode.slice(r.sku_barcode.indexOf('-') + 1));
+      }
     }
     return taken;
   } catch {
@@ -45,26 +63,33 @@ async function takenAmong(supabase: SupabaseClient, codes: string[]): Promise<Se
 }
 
 /**
- * `n` códigos distintos con ese prefijo que ningún producto tiene. Si no se
- * puede comprobar, los devuelve igual (sin comprobar). Nunca falla.
+ * `n` códigos distintos con ese prefijo cuyo número no usa ningún producto,
+ * con ninguno de `allPrefixes` (los de todas las tiendas). Si no se puede
+ * comprobar, los devuelve igual (sin comprobar). Nunca falla.
  */
-export async function pickFreeSkus(supabase: SupabaseClient, prefix: string, n: number): Promise<string[]> {
+export async function pickFreeSkus(
+  supabase: SupabaseClient,
+  prefix: string,
+  n: number,
+  allPrefixes: string[] = [],
+): Promise<string[]> {
   if (n <= 0) return [];
+  const prefixes = [...new Set([prefix, ...allPrefixes])];
   const used = new Set<string>();
   const fresh = () => {
-    let c = randomSku(prefix);
-    while (used.has(c)) c = randomSku(prefix);
-    used.add(c);
-    return c;
+    let num = randomNumber();
+    while (used.has(num)) num = randomNumber();
+    used.add(num);
+    return num;
   };
-  const codes = Array.from({ length: n }, fresh);
+  const numbers = Array.from({ length: n }, fresh);
 
-  let pending = codes.map((_, i) => i);
+  let pending = numbers.map((_, i) => i);
   for (let round = 0; round < MAX_ROUNDS && pending.length > 0; round++) {
-    const taken = await takenAmong(supabase, pending.map(i => codes[i]));
+    const taken = await takenAmong(supabase, pending.map(i => numbers[i]), prefixes);
     if (!taken) break; // sin comprobar: como antes
-    pending = pending.filter(i => taken.has(codes[i]));
-    for (const i of pending) codes[i] = fresh();
+    pending = pending.filter(i => taken.has(numbers[i]));
+    for (const i of pending) numbers[i] = fresh();
   }
-  return codes;
+  return numbers.map(num => `${prefix}-${num}`);
 }
