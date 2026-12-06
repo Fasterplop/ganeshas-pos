@@ -13,7 +13,10 @@ propuestas ni identificadores de servicios.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
 - **Último respaldo:** 2026-12-05, completo (esquema y datos), con una restauración ensayada en
   local. Se guarda fuera del repo, con una segunda copia cifrada. Se repite a mano de vez en cuando.
-- **En curso:** nada. Lo último fue el Resumen de Finanzas (2026-11-23).
+- **En curso:** paso a las claves nuevas de Supabase (*publishable* y *secret*), porque las heredadas
+  se retiran a principios de 2027. Sin cambios de código: solo cambian los valores. Hecho: equipo de
+  desarrollo y n8n (2026-12-06). Falta: servidor del POS (con las tiendas cerradas), tienda online
+  y, una o dos semanas después, desactivar las heredadas.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 
 ## Migraciones aplicadas en producción
@@ -60,6 +63,13 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-06, claves nuevas de Supabase en el equipo de desarrollo.** Se crean en el panel una
+  publishable y una secret por componente (servidor del POS, n8n, desarrollo). En el `.env.local`
+  local se cambian los dos valores; los nombres de las variables siguen igual. Probado en
+  `npm run dev`, en solo lectura: inicio de sesión, Inventario, Usuarios (cliente de servicio) y
+  archivos de Finanzas. Las claves heredadas siguen activas, así que todo se puede deshacer.
+  Ese mismo día, en n8n, la credencial de Supabase (la única que hay) pasa a la secret propia de
+  n8n; la prueba de conexión de n8n da correcto.
 - **2026-12-06, entorno rehecho.** Se añaden `CLAUDE.md` y esta bitácora: hasta hoy el repo no
   tenía ninguno de los dos, y el estado del proyecto vivía en la memoria local de las sesiones de
   trabajo. En el equipo nuevo, sobre `ceb91e8`: `npm ci` instala, `npm run build` compila (con

@@ -20,6 +20,11 @@ el porqué de cada decisión. El estado del día está en `docs/PROGRESS.md`.
 - `.env.local` no está en el repo. Para desarrollar bastan tres variables, que se copian del panel
   de Supabase directamente al archivo: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   y `SUPABASE_SERVICE_ROLE_KEY`. Los valores nunca pasan por el chat ni por un commit.
+- Las variables conservan su nombre, pero guardan claves del formato nuevo de Supabase:
+  `NEXT_PUBLIC_SUPABASE_ANON_KEY` lleva la *publishable* (`sb_publishable_…`) y
+  `SUPABASE_SERVICE_ROLE_KEY` una *secret* (`sb_secret_…`). Cada sitio tiene su propia secret (en el
+  equipo de desarrollo, la `desarrollo`), para poder revocar una sin tocar las demás. Comprobar el
+  archivo sin ver valores: `node D:/dev/_recuperacion/scripts/pos-env-comprobar.mjs` (lo ejecuta Luis).
 - **No hay base de pruebas: `npm run dev` trabaja contra la base de producción.** En el navegador se
   prueba en solo lectura. Lo que escribe (un SQL nuevo, un RPC) se prueba antes en una base local,
   sobre un respaldo.

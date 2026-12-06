@@ -162,7 +162,7 @@ Sin esto, el botón de baja no hace nada y el número termina degradado por repo
 
 1. **Aplicar la migración SQL** primero: `db/whatsapp_marketing_optin.sql` en el SQL Editor de Supabase (agrega `wa_marketing_opt_in` / `wa_opt_out_at`, la función `wa_opt_out_by_phone` y extiende `get_global_points`).
 2. Importar `n8n-workflow-meta-eventos.json`.
-3. Crear la credencial **Supabase** en n8n (Credentials → Supabase API): Host = la URL del proyecto, Service Role Secret = `SUPABASE_SERVICE_ROLE_KEY`. Asignarla al nodo "Registrar baja en Supabase" y reemplazar `REEMPLAZAR_PROYECTO` en la URL del nodo.
+3. Crear la credencial **Supabase** en n8n (Credentials → Supabase API): Host = la URL del proyecto, Secret Key (en versiones antiguas, «Service Role Secret») = una secret key propia para n8n (`sb_secret_…`, creada en Settings → API Keys de Supabase), no la del POS. Asignarla al nodo "Registrar baja en Supabase" y reemplazar `REEMPLAZAR_PROYECTO` en la URL del nodo.
 4. **Activar** el workflow.
 5. Registrar el webhook en Meta: App Dashboard → **WhatsApp → Configuración** (*Configuration*) → Webhooks → **Editar**:
    - Callback URL: `https://n8n.ganeshastores.com/webhook/meta-wa`
