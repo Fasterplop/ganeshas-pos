@@ -9,14 +9,15 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-06)
 
 - **Producción:** `pos.ganeshastores.com`, commit `ceb91e8` (2026-11-23), desplegado ese mismo día.
-  GitHub y el servidor están en el mismo commit.
+  GitHub y el servidor están en el mismo commit. Recompilado el 2026-12-06, sin cambiar de commit,
+  para incrustar la clave publishable nueva.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
 - **Último respaldo:** 2026-12-05, completo (esquema y datos), con una restauración ensayada en
   local. Se guarda fuera del repo, con una segunda copia cifrada. Se repite a mano de vez en cuando.
 - **En curso:** paso a las claves nuevas de Supabase (*publishable* y *secret*), porque las heredadas
   se retiran a principios de 2027. Sin cambios de código: solo cambian los valores. Hecho: equipo de
-  desarrollo y n8n (2026-12-06). Falta: servidor del POS (con las tiendas cerradas), tienda online
-  y, una o dos semanas después, desactivar las heredadas.
+  desarrollo, n8n y servidor del POS (2026-12-06). Falta: que cada tienda recargue la pestaña del
+  POS, la tienda online y, una o dos semanas después, desactivar las heredadas en el panel.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 
 ## Migraciones aplicadas en producción
@@ -50,7 +51,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Servicio | Estado | Comprobado el |
 |---|---|---|
-| WhatsApp tras la venta (n8n y Meta) | Sin comprobar | — |
+| WhatsApp tras la venta (n8n y Meta) | Los dos flujos publicados. Última ejecución guardada: 2026-11-24, correcta. Solo se dispara con clientes que dieron su consentimiento, así que días sin ejecuciones pueden ser normales | 2026-12-06 |
 | Conector de Finanzas (ChatGPT y Claude) | Sin comprobar | — |
 
 ## Cómo se mantiene este archivo
@@ -70,6 +71,13 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   archivos de Finanzas. Las claves heredadas siguen activas, así que todo se puede deshacer.
   Ese mismo día, en n8n, la credencial de Supabase (la única que hay) pasa a la secret propia de
   n8n; la prueba de conexión de n8n da correcto.
+  Y en el servidor del POS: un script de un solo uso (fuera del repo) prueba las dos claves contra
+  Supabase antes de escribir, guarda una copia del `.env.local` anterior, cambia las dos líneas,
+  recompila (menos de un minuto) y recarga las dos instancias. Comprobado después: las dos variables
+  tienen clave nueva, la compilación lleva la publishable nueva, `/login` responde y, con una cuenta
+  `owner`, Usuarios carga (cliente de servicio). En pm2 no hay variables de Supabase guardadas, así
+  que el servidor lee las claves solo del `.env.local`. Las páginas del POS abiertas desde antes
+  siguen con la clave vieja hasta que se recarguen.
 - **2026-12-06, entorno rehecho.** Se añaden `CLAUDE.md` y esta bitácora: hasta hoy el repo no
   tenía ninguno de los dos, y el estado del proyecto vivía en la memoria local de las sesiones de
   trabajo. En el equipo nuevo, sobre `ceb91e8`: `npm ci` instala, `npm run build` compila (con
