@@ -82,6 +82,8 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   `.env` del servidor, con un script hermano (prueba antes con la misma consulta, copia, una línea,
   reinicio solo de la tienda). Comprobado con una cédula inexistente: responde «no encontramos
   puntos», no «no disponible». El despliegue automático de la tienda no reescribe ese `.env`.
+  Confirmado con el dueño del proyecto: nada más usa este proyecto de Supabase. Con eso, la lista
+  de consumidores está cerrada: POS, n8n y tienda online.
 - **2026-12-06, entorno rehecho.** Se añaden `CLAUDE.md` y esta bitácora: hasta hoy el repo no
   tenía ninguno de los dos, y el estado del proyecto vivía en la memoria local de las sesiones de
   trabajo. En el equipo nuevo, sobre `ceb91e8`: `npm ci` instala, `npm run build` compila (con
