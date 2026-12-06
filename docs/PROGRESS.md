@@ -16,8 +16,8 @@ propuestas ni identificadores de servicios.
   local. Se guarda fuera del repo, con una segunda copia cifrada. Se repite a mano de vez en cuando.
 - **En curso:** paso a las claves nuevas de Supabase (*publishable* y *secret*), porque las heredadas
   se retiran a principios de 2027. Sin cambios de código: solo cambian los valores. Hecho: equipo de
-  desarrollo, n8n y servidor del POS (2026-12-06). Falta: que cada tienda recargue la pestaña del
-  POS, la tienda online y, una o dos semanas después, desactivar las heredadas en el panel.
+  desarrollo, n8n, servidor del POS y tienda online (2026-12-06). Falta: que cada tienda recargue
+  la pestaña del POS y, desde el 2026-12-20 y antes de enero, desactivar las heredadas en el panel.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 
 ## Migraciones aplicadas en producción
@@ -78,6 +78,10 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   `owner`, Usuarios carga (cliente de servicio). En pm2 no hay variables de Supabase guardadas, así
   que el servidor lee las claves solo del `.env.local`. Las páginas del POS abiertas desde antes
   siguen con la clave vieja hasta que se recarguen.
+  Y en la tienda online, que usa el mismo proyecto para la consulta de puntos: la publishable en su
+  `.env` del servidor, con un script hermano (prueba antes con la misma consulta, copia, una línea,
+  reinicio solo de la tienda). Comprobado con una cédula inexistente: responde «no encontramos
+  puntos», no «no disponible». El despliegue automático de la tienda no reescribe ese `.env`.
 - **2026-12-06, entorno rehecho.** Se añaden `CLAUDE.md` y esta bitácora: hasta hoy el repo no
   tenía ninguno de los dos, y el estado del proyecto vivía en la memoria local de las sesiones de
   trabajo. En el equipo nuevo, sobre `ceb91e8`: `npm ci` instala, `npm run build` compila (con
