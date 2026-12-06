@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createClient } from '@/lib/supabase/client';
-import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction } from './actions';
+import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPriceLevelAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction } from './actions';
 import { StoreIcon } from 'lucide-react'; // Sugerido para el badge de la tienda
 import { ASSIGNABLE_ROLES, ROLE_BADGE, ROLE_BADGE_CLASS, ROLE_HELP, ROLE_LABEL, type AppRole } from '@/lib/roles';
 
@@ -64,6 +64,40 @@ function RestockScopeControl({ scope, onChange }: { scope: RestockScope; onChang
   );
 }
 
+// Precios del cajero (db/precios_bajar_01.sql): No / Subir / Subir y bajar.
+// «Subir y bajar» se pidió como algo temporal: va en ámbar, como «Todas» en
+// reposición, para que se note que está encendido.
+type PriceLevel = 'none' | 'raise' | 'both';
+const PRICE_ORDER: PriceLevel[] = ['none', 'raise', 'both'];
+const PRICE_LABEL: Record<PriceLevel, string> = { none: 'No', raise: 'Subir', both: 'Subir y bajar' };
+const priceLevelOf = (u: { can_raise_prices?: boolean; can_lower_prices?: boolean }): PriceLevel =>
+  !u.can_raise_prices ? 'none' : u.can_lower_prices ? 'both' : 'raise';
+
+function PriceLevelControl({ level, onChange }: { level: PriceLevel; onChange: (l: PriceLevel) => void; }) {
+  return (
+    <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-[10px] font-bold uppercase tracking-wide">
+      {PRICE_ORDER.map((o, i) => {
+        const active = level === o;
+        const activeCls = active
+          ? (o === 'both' ? 'bg-amber-100 text-amber-700'
+            : o === 'raise' ? 'bg-teal-100 text-teal-700'
+            : 'bg-slate-200 text-slate-700')
+          : 'bg-white text-slate-400 hover:bg-slate-50';
+        return (
+          <button
+            key={o}
+            type="button"
+            onClick={() => onChange(o)}
+            className={`px-2.5 py-1.5 transition cursor-pointer whitespace-nowrap ${activeCls} ${i > 0 ? 'border-l border-slate-200' : ''}`}
+          >
+            {PRICE_LABEL[o]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // Selector de dos opciones (No / Sí), con el mismo aspecto que el de reposición.
 function TwoWayControl({ value, labels, onChange }: { value: boolean; labels: [string, string]; onChange: (v: boolean) => void; }) {
   return (
@@ -107,6 +141,8 @@ export default function UsersPage() {
   const [rolElegido, setRolElegido] = useState<AppRole>('cashier');
   // Columnas de db/novedades_01…sql: sin ellas no se muestran los dos controles.
   const [permsInstalled, setPermsInstalled] = useState(false);
+  // Bajar precios (db/precios_bajar_01.sql): sin él, «Precios» es No / Sí.
+  const [lowerInstalled, setLowerInstalled] = useState(false);
   // Precio por modelo (db/precio_modelo_01.sql): tienda → encendido. Sin el
   // SQL (modelPriceInstalled = false) la tarjeta no se muestra.
   const [modelPriceInstalled, setModelPriceInstalled] = useState(false);
@@ -123,6 +159,7 @@ export default function UsersPage() {
       setUsers(result.users);
       setPermsInstalled(!!result.permsInstalled);
       setFiadoInstalled(!!result.fiadoInstalled);
+      setLowerInstalled(!!result.lowerInstalled);
     }
   };
 
@@ -216,6 +253,36 @@ export default function UsersPage() {
       else alert('Error al cambiar el permiso: ' + result.error);
     }
   };
+
+  const handleSetPriceLevel = async (userId: string, userName: string, current: PriceLevel, next: PriceLevel) => {
+    if (next === current) return;
+    const msg = next === 'both'
+      ? `${userName} podrá SUBIR y BAJAR precios desde el inventario. Cada cambio te llega a Novedades. Cuando ya no haga falta, vuelve a «Subir» o «No». ¿Continuar?`
+      : next === 'raise'
+        ? `${userName} podrá SUBIR precios desde el inventario (nunca bajarlos). Cada subida te llega a Novedades. ¿Continuar?`
+        : `${userName} ya no podrá cambiar precios. ¿Continuar?`;
+    if (window.confirm(msg)) {
+      const result = await setPriceLevelAction(userId, next);
+      if (result.success) await fetchUsers();
+      else alert('Error al cambiar el permiso: ' + result.error);
+    }
+  };
+
+  // Control de la columna «Precios»: tres opciones con db/precios_bajar_01.sql;
+  // sin él, el No / Sí de «Subir precios» de siempre.
+  const priceControl = (user: { id: string; full_name: string; can_raise_prices?: boolean; can_lower_prices?: boolean }) =>
+    lowerInstalled ? (
+      <PriceLevelControl
+        level={priceLevelOf(user)}
+        onChange={(next) => handleSetPriceLevel(user.id, user.full_name, priceLevelOf(user), next)}
+      />
+    ) : (
+      <TwoWayControl
+        value={!!user.can_raise_prices}
+        labels={['No', 'Sí']}
+        onChange={(next) => handleSetRaise(user.id, user.full_name, !!user.can_raise_prices, next)}
+      />
+    );
 
   const handleSetPhone = async (userId: string, userName: string, current: boolean, next: boolean) => {
     if (next === current) return;
@@ -478,12 +545,8 @@ export default function UsersPage() {
                 {user.role === 'cashier' && permsInstalled && (
                   <>
                     <div className="flex justify-between items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-500">Subir precios</span>
-                      <TwoWayControl
-                        value={!!user.can_raise_prices}
-                        labels={['No', 'Sí']}
-                        onChange={(next) => handleSetRaise(user.id, user.full_name, !!user.can_raise_prices, next)}
-                      />
+                      <span className="text-xs font-semibold text-slate-500">{lowerInstalled ? 'Precios' : 'Subir precios'}</span>
+                      {priceControl(user)}
                     </div>
                     <div className="flex justify-between items-center gap-2">
                       <span className="text-xs font-semibold text-slate-500">En el teléfono</span>
@@ -518,7 +581,7 @@ export default function UsersPage() {
                   <th className="px-6 py-4">Sucursal</th>
                   <th className="px-6 py-4">Rol</th>
                   <th className="px-6 py-4 text-center">Reposición</th>
-                  {permsInstalled && <th className="px-4 py-4 text-center">Subir precios</th>}
+                  {permsInstalled && <th className="px-4 py-4 text-center">{lowerInstalled ? 'Precios' : 'Subir precios'}</th>}
                   {permsInstalled && <th className="px-4 py-4 text-center">En el teléfono</th>}
                   {fiadoInstalled && <th className="px-4 py-4 text-center">Fiado y cuentas por cobrar</th>}
                   <th className="px-6 py-4">Estado</th>
@@ -559,13 +622,7 @@ export default function UsersPage() {
                     </td>
                     {permsInstalled && (
                       <td className="px-4 py-4 text-center">
-                        {user.role === 'cashier' ? (
-                          <TwoWayControl
-                            value={!!user.can_raise_prices}
-                            labels={['No', 'Sí']}
-                            onChange={(next) => handleSetRaise(user.id, user.full_name, !!user.can_raise_prices, next)}
-                          />
-                        ) : <span className="text-xs text-slate-400 italic">—</span>}
+                        {user.role === 'cashier' ? priceControl(user) : <span className="text-xs text-slate-400 italic">—</span>}
                       </td>
                     )}
                     {permsInstalled && (

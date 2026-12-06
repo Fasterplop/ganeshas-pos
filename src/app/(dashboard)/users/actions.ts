@@ -124,6 +124,13 @@ export async function getUsersAction() {
     const canFiarById: Record<string, boolean> = {};
     for (const row of fiadoRes.data ?? []) canFiarById[row.id as string] = !!row.can_fiar;
 
+    // Bajar precios (db/precios_bajar_01.sql), también aparte: sin la columna,
+    // la columna «Precios» sigue siendo el No / Sí de «Subir precios».
+    const lowerRes = await supabaseAdmin.from('profiles').select('id, can_lower_prices');
+    const lowerInstalled = !lowerRes.error;
+    const canLowerById: Record<string, boolean> = {};
+    for (const row of lowerRes.data ?? []) canLowerById[row.id as string] = !!row.can_lower_prices;
+
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.listUsers();
     if (authError) throw authError;
 
@@ -138,13 +145,14 @@ export async function getUsersAction() {
         assigned_store_id: profile.assigned_store_id, // <-- NUEVO CAMPO
         can_restock_all: profile.can_restock_all ?? false, // reponer en TODAS las tiendas
         can_restock_local: profile.can_restock_local ?? false, // reponer solo en su tienda
-        can_raise_prices: profile.can_raise_prices ?? false,   // subir precios (nunca bajarlos)
+        can_raise_prices: profile.can_raise_prices ?? false,   // subir precios
+        can_lower_prices: canLowerById[profile.id] ?? false,    // también bajarlos
         phone_simple_mode: profile.phone_simple_mode ?? false, // en el teléfono: solo precio y caja
         can_fiar: canFiarById[profile.id] ?? false,             // fiado en la caja + Cuentas por cobrar
       };
     });
 
-    return { success: true, users, permsInstalled, fiadoInstalled };
+    return { success: true, users, permsInstalled, fiadoInstalled, lowerInstalled };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
@@ -181,6 +189,30 @@ export async function setCanRaisePricesAction(userId: string, value: boolean) {
   if (!(await isOwner())) return { success: false, error: 'Acceso denegado' };
   try {
     const { error } = await supabaseAdmin.from('profiles').update({ can_raise_prices: value }).eq('id', userId);
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+// Precios de un cajero (db/precios_bajar_01.sql): 'none' (no los cambia),
+// 'raise' (solo sube) o 'both' (sube y baja). Guarda las dos banderas juntas,
+// como el alcance de reposición: «Subir y bajar» lleva siempre las dos
+// encendidas, y apagar deja las dos en false.
+type PriceLevel = 'none' | 'raise' | 'both';
+
+export async function setPriceLevelAction(userId: string, level: PriceLevel) {
+  if (!(await isOwner())) return { success: false, error: 'Acceso denegado' };
+  if (!['none', 'raise', 'both'].includes(level)) return { success: false, error: 'Opción no válida' };
+  try {
+    const { error } = await supabaseAdmin
+      .from('profiles')
+      .update({
+        can_raise_prices: level !== 'none',
+        can_lower_prices: level === 'both',
+      })
+      .eq('id', userId);
     if (error) return { success: false, error: error.message };
     return { success: true };
   } catch (err) {

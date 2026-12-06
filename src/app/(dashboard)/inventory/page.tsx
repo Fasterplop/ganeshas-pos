@@ -280,7 +280,8 @@ export default function InventoryPage() {
   const [userRole, setUserRole] = useState<string | null>(null);
   const [canRestockAll, setCanRestockAll] = useState(false);   // reponer en TODAS las tiendas
   const [canRestockLocal, setCanRestockLocal] = useState(false); // reponer solo en su tienda asignada
-  const [canRaisePrices, setCanRaisePrices] = useState(false);   // subir precios (nunca bajarlos)
+  const [canRaisePrices, setCanRaisePrices] = useState(false);   // subir precios
+  const [canLowerPrices, setCanLowerPrices] = useState(false);   // también bajarlos (db/precios_bajar_01.sql)
 
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -517,17 +518,19 @@ export default function InventoryPage() {
   const readOnly = !canAdd && !canEditRow;
   // Al EDITAR, el reponedor solo puede tocar el stock (al AÑADIR usa el formulario completo).
   const editStockOnly = isRestocker && !!editingProduct;
-  // Subir precios (permiso aparte en Usuarios): en la ventana de reponer, el
-  // precio se desbloquea solo hacia arriba. Lo hace cumplir el RPC
-  // raise_product_price; un trigger rechaza cualquier otro cambio de precio.
+  // Precios (permiso aparte en Usuarios): en la ventana de reponer, el precio
+  // se desbloquea hacia arriba con «Subir», y también hacia abajo con «Subir y
+  // bajar». Lo hace cumplir el RPC raise_product_price; un trigger rechaza
+  // cualquier otro cambio de precio.
   const canRaisePrice = isCashier && canRaisePrices;
+  const canLowerPrice = canRaisePrice && canLowerPrices;
   const raisingPrice = editStockOnly && canRaisePrice;
   // Precio por modelo (💲): encendido en la tienda que se ve, y el dueño en su
   // tienda o un cajero con «Subir precios» que puede reponer aquí (el mismo
-  // que puede subir un precio en la ventana de reponer). El cajero solo sube:
-  // lo hace cumplir el RPC set_model_price.
+  // que puede subir un precio en la ventana de reponer). El cajero solo sube,
+  // salvo con «Subir y bajar»: lo hace cumplir el RPC set_model_price.
   const canModelPrice = modelPriceOn && ((isOwner && isOwnStore) || (canRaisePrice && canRestockHere));
-  const modelPriceRaiseOnly = !isOwner;
+  const modelPriceRaiseOnly = !isOwner && !canLowerPrice;
 
   // Pasar un producto entero a la otra tienda (cuando se creó en la tienda
   // equivocada): solo el dueño, desde el ✏️ de su tienda (propuesta v2:
@@ -562,6 +565,15 @@ export default function InventoryPage() {
         .eq('id', user.id)
         .single();
       setCanRaisePrices(!!raise?.can_raise_prices);
+
+      // Bajar precios (db/precios_bajar_01.sql), en una consulta aparte: sin
+      // la columna da error y se queda en «solo subir», como antes.
+      const { data: lower } = await supabase
+        .from('profiles')
+        .select('can_lower_prices')
+        .eq('id', user.id)
+        .single();
+      setCanLowerPrices(!!lower?.can_lower_prices);
 
       // Intentamos leer los permisos de reposición; si alguna columna aún no
       // existe (SQL sin aplicar), degradamos sin romper el resto de la vista.
@@ -1287,14 +1299,15 @@ export default function InventoryPage() {
 
     // Cajero REPONEDOR editando: solo repone stock en la tienda que ve (cruza
     // tiendas vía RPC), sin tocar ningún otro dato del producto. Si además
-    // tiene el permiso, puede SUBIR el precio (otro RPC). El stock se escribe
+    // tiene el permiso, puede SUBIR el precio, o también bajarlo con «Subir y
+    // bajar» (otro RPC). El stock se escribe
     // solo si cambió: es un valor absoluto leído al abrir la lista, y subir
     // solo el precio no debe pisar una venta hecha entre tanto.
     if (editingProduct && editStockOnly) {
       const newPrice = Math.round((Number(data.price) || 0) * 100) / 100;
       const oldPrice = Math.round(editingProduct.price * 100) / 100;
       const priceChanged = raisingPrice && newPrice !== oldPrice;
-      if (priceChanged && newPrice < oldPrice) {
+      if (priceChanged && newPrice < oldPrice && !canLowerPrice) {
         setFormError(`No se puede bajar el precio: el mínimo es $${oldPrice.toFixed(2)}.`);
         return;
       }
@@ -1313,7 +1326,7 @@ export default function InventoryPage() {
         });
         if (error) {
           setFormError(priceChanged
-            ? 'El precio se subió, pero no se pudo reponer el stock: ' + error.message
+            ? 'El precio se cambió, pero no se pudo reponer el stock: ' + error.message
             : 'No se pudo reponer el stock: ' + error.message);
           if (priceChanged) refreshInventory(viewStoreId);
           return;
@@ -1929,11 +1942,12 @@ const handleExportCSV = async () => {
   // Umbral de "stock bajo" de la tienda que se está viendo (juguetería: 1; resto: 2).
   const lowStockMax = lowStockMaxFor(effectiveStore?.name ?? currentStore?.name);
 
-  // Ventana de reponer con permiso de subir precio: cuánto sube, o si se pasó
-  // para abajo (en rojo y con Guardar bloqueado).
+  // Ventana de reponer con permiso de precios: cuánto sube (o baja, con «Subir
+  // y bajar»), o si se pasó para abajo sin poder (en rojo y con Guardar
+  // bloqueado).
   const typedPrice = raisingPrice ? Math.round((Number(watch('price')) || 0) * 100) / 100 : 0;
   const basePrice = editingProduct ? Math.round(editingProduct.price * 100) / 100 : 0;
-  const priceTooLow = raisingPrice && typedPrice < basePrice;
+  const priceTooLow = raisingPrice && !canLowerPrice && typedPrice < basePrice;
   const priceRise = raisingPrice ? Math.round((typedPrice - basePrice) * 100) / 100 : 0;
 
   // --- Resumen (sobre TODO el inventario de la tienda, ignora búsqueda/filtro) ---
@@ -3451,13 +3465,17 @@ const handleExportCSV = async () => {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Precio Global ($)</label>
-                <input type="number" step="0.01" min={raisingPrice ? editingProduct?.price : undefined} readOnly={(editStockOnly && !raisingPrice) || !!savedModel} {...register('price', { valueAsNumber: true })} onFocus={(e) => e.target.select()} placeholder="0.00" className={`w-full p-2.5 border rounded-lg bg-white text-slate-800 focus:ring-2 outline-none read-only:bg-slate-100 read-only:text-slate-400 read-only:cursor-not-allowed ${priceTooLow ? 'border-red-400 focus:ring-red-500' : 'border-slate-300 focus:ring-teal-600'}`} />
+                <input type="number" step="0.01" min={raisingPrice && !canLowerPrice ? editingProduct?.price : undefined} readOnly={(editStockOnly && !raisingPrice) || !!savedModel} {...register('price', { valueAsNumber: true })} onFocus={(e) => e.target.select()} placeholder="0.00" className={`w-full p-2.5 border rounded-lg bg-white text-slate-800 focus:ring-2 outline-none read-only:bg-slate-100 read-only:text-slate-400 read-only:cursor-not-allowed ${priceTooLow ? 'border-red-400 focus:ring-red-500' : 'border-slate-300 focus:ring-teal-600'}`} />
                 {errors.price && <p className="text-red-500 text-xs mt-1">{errors.price.message}</p>}
                 {raisingPrice && editingProduct && !errors.price && (
                   priceTooLow ? (
                     <p className="text-red-600 text-xs mt-1 font-semibold">No se puede bajar: el mínimo es ${editingProduct.price.toFixed(2)}</p>
                   ) : priceRise > 0 ? (
                     <p className="text-emerald-700 text-xs mt-1 font-semibold">▲ Sube de ${editingProduct.price.toFixed(2)} a ${(editingProduct.price + priceRise).toFixed(2)} (+${priceRise.toFixed(2)})</p>
+                  ) : priceRise < 0 && typedPrice > 0 ? (
+                    <p className="text-red-600 text-xs mt-1 font-semibold">▼ Baja de ${editingProduct.price.toFixed(2)} a ${typedPrice.toFixed(2)} (−${Math.abs(priceRise).toFixed(2)}). El dueño lo verá en Novedades.</p>
+                  ) : canLowerPrice ? (
+                    <p className="text-slate-500 text-xs mt-1">Puedes subirlo o bajarlo. El dueño lo verá en Novedades.</p>
                   ) : (
                     <p className="text-slate-500 text-xs mt-1">Solo se puede subir. Para bajarlo, el dueño.</p>
                   )
@@ -4285,6 +4303,9 @@ const handleExportCSV = async () => {
                 )}
                 {!modelPriceProblem && modelPriceRaiseOnly && (
                   <p className="text-xs text-slate-400 mt-1">Solo se puede subir. El dueño lo verá en Novedades.</p>
+                )}
+                {!modelPriceProblem && !isOwner && !modelPriceRaiseOnly && (
+                  <p className="text-xs text-slate-400 mt-1">Puedes subir o bajar. El dueño lo verá en Novedades.</p>
                 )}
               </div>
 

@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, TrendingUp, Truck } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, TrendingDown, TrendingUp, Truck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatVariant } from '@/lib/productVariant';
 import {
   fetchNovedades,
   fetchNovedadesSeenAt,
   markNovedadesSeen,
+  priceDirection,
   type Novedad,
 } from '@/lib/novedades';
 
@@ -18,7 +19,17 @@ const FILTER_LABEL: Record<Filter, string> = { all: 'Todo', price: 'Precios', tr
 // Etiqueta de cada hecho de un traslado (src/lib/novedades.ts).
 const TRASLADO_LABEL = { enviado: 'Traslado', incompleto: 'Falta algo', deshecho: 'Traslado deshecho' } as const;
 
+// Un cambio de precio: subida, bajada (con «Subir y bajar», db/precios_bajar_01.sql)
+// o las dos a la vez (el 💲 de un modelo con tallas a precios distintos).
+const PRICE_LABEL = { up: 'Subida de precio', down: 'Bajada de precio', mixed: 'Cambio de precio' } as const;
+const PRICE_ICON_CLASS = { up: 'bg-amber-50 text-amber-700', down: 'bg-red-50 text-red-700', mixed: 'bg-amber-50 text-amber-700' } as const;
+const PRICE_BADGE_CLASS = { up: 'bg-amber-50 text-amber-800', down: 'bg-red-50 text-red-800', mixed: 'bg-amber-50 text-amber-800' } as const;
+const PRICE_NEW_CLASS = { up: 'text-emerald-700', down: 'text-red-600', mixed: 'text-slate-800' } as const;
+
 const fmtUSD = (n: number) => `$${n.toFixed(2)}`;
+// "+$2.00 · +13 %" o "−$2.00 · −13 %".
+const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
+const fmtDiff = (diff: number, pct: number) => `${sign(diff)}${fmtUSD(Math.abs(diff))} · ${sign(pct)}${Math.abs(pct)} %`;
 // "$20.00 a $25.00", o un solo precio si todas las variantes tenían el mismo.
 const fmtRange = (min: number, max: number) => (min === max ? fmtUSD(min) : `${fmtUSD(min)} a ${fmtUSD(max)}`);
 
@@ -89,7 +100,7 @@ export default function NovedadesPage() {
               </span>
             )}
           </h1>
-          <p className="text-sm text-slate-500">Subidas de precio, transferencias y traslados entre tiendas hechos por el equipo, con su motivo.</p>
+          <p className="text-sm text-slate-500">Cambios de precio, transferencias y traslados entre tiendas hechos por el equipo, con su motivo.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {(Object.keys(FILTER_LABEL) as Filter[]).map(f => (
@@ -123,7 +134,7 @@ export default function NovedadesPage() {
         ) : shown.length === 0 ? (
           <p className="p-6 text-center text-slate-500">
             {filter === 'price'
-              ? 'Nadie ha subido precios todavía.'
+              ? 'Nadie ha cambiado precios todavía.'
               : filter === 'transfer'
                 ? 'No hay transferencias del equipo.'
                 : filter === 'traslado'
@@ -137,14 +148,17 @@ export default function NovedadesPage() {
               const variant = formatVariant(r.talla, r.color);
               const diff = (r.newPrice ?? 0) - (r.oldPrice ?? 0);
               const pct = r.oldPrice ? Math.round((diff / r.oldPrice) * 100) : 0;
+              const dir = priceDirection(r);
               return (
                 <li key={r.id} className={`flex gap-3 p-4 ${fresh ? '' : 'opacity-70'}`}>
                   <span
                     className={`shrink-0 w-9 h-9 rounded-lg flex items-center justify-center ${
-                      r.kind === 'price' ? 'bg-amber-50 text-amber-700' : r.kind === 'traslado' ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700'
+                      r.kind === 'price' ? PRICE_ICON_CLASS[dir] : r.kind === 'traslado' ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700'
                     }`}
                   >
-                    {r.kind === 'price' ? <TrendingUp size={18} /> : r.kind === 'traslado' ? <Truck size={18} /> : <ArrowLeftRight size={18} />}
+                    {r.kind === 'price'
+                      ? (dir === 'down' ? <TrendingDown size={18} /> : dir === 'mixed' ? <ArrowUpDown size={18} /> : <TrendingUp size={18} />)
+                      : r.kind === 'traslado' ? <Truck size={18} /> : <ArrowLeftRight size={18} />}
                   </span>
                   <div className="flex-1 min-w-0">
                     {r.kind === 'traslado' ? (
@@ -204,8 +218,8 @@ export default function NovedadesPage() {
                     ) : (
                       <>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${r.kind === 'price' ? 'bg-amber-50 text-amber-800' : 'bg-teal-50 text-teal-800'}`}>
-                            {r.kind === 'price' ? 'Subida de precio' : r.changesOwner ? 'Pasó a la otra tienda' : 'Transferencia'}
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${r.kind === 'price' ? PRICE_BADGE_CLASS[dir] : 'bg-teal-50 text-teal-800'}`}>
+                            {r.kind === 'price' ? PRICE_LABEL[dir] : r.changesOwner ? 'Pasó a la otra tienda' : 'Transferencia'}
                           </span>
                           <span className="font-bold text-slate-800">{r.productName}</span>
                           {r.variants ? (
@@ -221,17 +235,17 @@ export default function NovedadesPage() {
                           <p className="mt-1 text-sm text-slate-700">
                             <span className="text-slate-400 line-through">{fmtRange(r.oldPrice ?? 0, r.oldPriceMax ?? 0)}</span>
                             {' → '}
-                            <span className="font-bold text-emerald-700">{fmtRange(r.newPrice ?? 0, r.newPriceMax ?? 0)}</span>
+                            <span className={`font-bold ${PRICE_NEW_CLASS[dir]}`}>{fmtRange(r.newPrice ?? 0, r.newPriceMax ?? 0)}</span>
                             {r.oldPrice === r.oldPriceMax && r.newPrice === r.newPriceMax && (
-                              <span className="text-slate-500 text-xs"> (+{fmtUSD(diff)} · +{pct} %)</span>
+                              <span className="text-slate-500 text-xs"> ({fmtDiff(diff, pct)})</span>
                             )}
                           </p>
                         ) : r.kind === 'price' ? (
                           <p className="mt-1 text-sm text-slate-700">
                             <span className="text-slate-400 line-through">{fmtUSD(r.oldPrice ?? 0)}</span>
                             {' → '}
-                            <span className="font-bold text-emerald-700">{fmtUSD(r.newPrice ?? 0)}</span>
-                            <span className="text-slate-500 text-xs"> (+{fmtUSD(diff)} · +{pct} %)</span>
+                            <span className={`font-bold ${PRICE_NEW_CLASS[dir]}`}>{fmtUSD(r.newPrice ?? 0)}</span>
+                            <span className="text-slate-500 text-xs"> ({fmtDiff(diff, pct)})</span>
                           </p>
                         ) : (
                           <>

@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS public.price_changes (
   id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id  uuid        NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
   old_price   numeric     NOT NULL,
+  -- db/precios_bajar_01.sql cambia este CHECK por <>: también se anotan bajadas.
   new_price   numeric     NOT NULL CHECK (new_price > old_price),
   changed_by  uuid        NOT NULL REFERENCES public.profiles(id),
   created_at  timestamptz NOT NULL DEFAULT now()
@@ -93,75 +94,8 @@ ALTER TABLE public.price_changes ENABLE ROW LEVEL SECURITY;
 -- ----------------------------------------------------------------------------
 -- 3. Subir un precio. Devuelve jsonb: { product_id, old_price, new_price }.
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.raise_product_price(
-  p_product_id uuid,
-  p_new_price  numeric
-) RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  v_role      text;
-  v_active    boolean;
-  v_can_raise boolean;
-  v_old       numeric;
-  v_p_active  boolean;
-  v_new       numeric := round(p_new_price, 2);
-BEGIN
-  -- 1. Autorización: el dueño, o un cajero activo con el permiso. Va aquí
-  --    dentro porque la clave anónima viaja en el navegador.
-  SELECT role::text, is_active, can_raise_prices
-    INTO v_role, v_active, v_can_raise
-    FROM public.profiles
-   WHERE id = auth.uid();
-
-  IF v_role IS NULL OR COALESCE(v_active, false) = false THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED';
-  END IF;
-  IF NOT (v_role = 'owner' OR (v_role = 'cashier' AND COALESCE(v_can_raise, false))) THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED';
-  END IF;
-
-  -- 2. Argumentos (tope de cordura contra un dedazo de ceros de más).
-  IF p_product_id IS NULL OR v_new IS NULL OR v_new <= 0 OR v_new > 100000 THEN
-    RAISE EXCEPTION 'INVALID_ARGUMENTS';
-  END IF;
-
-  -- 3. El producto, bloqueado: dos subidas a la vez no pisan el "antes".
-  SELECT price, COALESCE(is_active, false)
-    INTO v_old, v_p_active
-    FROM public.products
-   WHERE id = p_product_id
-   FOR UPDATE;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'PRODUCT_NOT_FOUND';
-  END IF;
-  IF NOT v_p_active THEN
-    RAISE EXCEPTION 'PRODUCT_INACTIVE';
-  END IF;
-
-  -- 4. Solo hacia arriba.
-  IF v_new <= v_old THEN
-    RAISE EXCEPTION 'PRICE_NOT_HIGHER';
-  END IF;
-
-  -- 5. La bandera (local a esta transacción) deja pasar este UPDATE por el
-  --    trigger products_price_guard.
-  PERFORM set_config('app.price_raise', '1', true);
-  UPDATE public.products SET price = v_new WHERE id = p_product_id;
-  PERFORM set_config('app.price_raise', '', true);
-
-  -- Las subidas del dueño no van a sus propias Novedades.
-  IF v_role <> 'owner' THEN
-    INSERT INTO public.price_changes (product_id, old_price, new_price, changed_by)
-    VALUES (p_product_id, v_old, v_new, auth.uid());
-  END IF;
-
-  RETURN jsonb_build_object('product_id', p_product_id, 'old_price', v_old, 'new_price', v_new);
-END;
-$$;
+-- La función raise_product_price(uuid, numeric) vive ahora en db/precios_bajar_01.sql
+-- (versión vigente: con el permiso «Subir y bajar», también baja).
 
 REVOKE ALL ON FUNCTION public.raise_product_price(uuid, numeric) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.raise_product_price(uuid, numeric) TO authenticated;

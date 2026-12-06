@@ -1,13 +1,15 @@
-// Subidas de precio por cajero y Novedades del dueño.
+// Cambios de precio por cajero y Novedades del dueño.
 //
 // Un cajero con el permiso «Subir precios» (profiles.can_raise_prices) cambia
-// un precio SOLO con el RPC `raise_product_price` (db/novedades_01_…sql): ahí
-// se valida que el precio nuevo sea mayor y queda el registro en
-// `price_changes`. Un trigger en `products` rechaza cualquier otro cambio de
-// precio que no sea del dueño, así que bajar un precio no se puede ni desde la
-// consola del navegador.
+// un precio SOLO con el RPC `raise_product_price` (hoy en
+// db/precios_bajar_01.sql): ahí se valida que el precio nuevo sea mayor y
+// queda el registro en `price_changes`. Con «Subir y bajar»
+// (profiles.can_lower_prices, que el dueño enciende y apaga en Usuarios)
+// también puede bajarlo, y la bajada se anota igual. Un trigger en `products`
+// rechaza cualquier otro cambio de precio que no sea del dueño, así que sin el
+// permiso no se baja un precio ni desde la consola del navegador.
 //
-// Novedades junta, para el dueño, esas subidas, las transferencias entre
+// Novedades junta, para el dueño, esos cambios, las transferencias entre
 // tiendas que hicieron otros (`stock_transfers`, cuya nota es el motivo) y los
 // traslados (`store_shipments`, db/traslados_01.sql): los envíos de las
 // cajeras, cada «Falta algo» y lo que se deshizo. Lo "nuevo" es lo posterior a
@@ -28,9 +30,10 @@ export const NOVEDADES_SEEN_EVENT = 'novedades-seen';
 
 // Mensajes para los códigos que lanza raise_product_price.
 const RAISE_ERRORS: Record<string, string> = {
-  PRICE_NOT_HIGHER: 'El precio nuevo tiene que ser mayor que el actual. Bajar un precio solo lo puede hacer el dueño.',
+  PRICE_NOT_HIGHER: 'El precio nuevo tiene que ser mayor que el actual: tu usuario solo puede subir precios.',
   PRICE_CHANGE_NOT_ALLOWED: 'Solo el dueño puede cambiar este precio.',
-  NOT_AUTHORIZED: 'No tienes permiso para subir precios.',
+  NOT_AUTHORIZED: 'No tienes permiso para cambiar precios.',
+  NOTHING_TO_CHANGE: 'El producto ya tiene ese precio.',
   PRODUCT_INACTIVE: 'Este producto está eliminado del inventario.',
   PRODUCT_NOT_FOUND: 'El producto ya no existe. Refresca e intenta de nuevo.',
   INVALID_ARGUMENTS: 'El precio no es válido.',
@@ -49,7 +52,7 @@ export async function raiseProductPrice(
     if (isMissingFunctionError(error)) return { error: NOVEDADES_MIGRATION_MISSING };
     const msg = error.message ?? '';
     const code = Object.keys(RAISE_ERRORS).find(k => msg.includes(k));
-    return { error: code ? RAISE_ERRORS[code] : `No se pudo subir el precio: ${msg}` };
+    return { error: code ? RAISE_ERRORS[code] : `No se pudo cambiar el precio: ${msg}` };
   }
   const r = (data ?? {}) as Record<string, unknown>;
   return { oldPrice: Number(r.old_price) || 0, newPrice: Number(r.new_price) || newPrice };
@@ -58,6 +61,17 @@ export async function raiseProductPrice(
 // --- Novedades ----------------------------------------------------------------
 
 export type NovedadKind = 'price' | 'transfer' | 'traslado';
+
+/**
+ * Hacia dónde fue un cambio de precio: 'mixed' cuando el 💲 de un modelo subió
+ * unas variantes y bajó otras («todas al mismo precio» con tallas distintas).
+ */
+export function priceDirection(r: Pick<Novedad, 'raised' | 'lowered'>): 'up' | 'down' | 'mixed' {
+  const up = r.raised ?? 0;
+  const down = r.lowered ?? 0;
+  if (down === 0) return 'up';
+  return up === 0 ? 'down' : 'mixed';
+}
 
 /** Qué pasó con un traslado. */
 export type TrasladoEvent = 'enviado' | 'incompleto' | 'deshecho';
@@ -80,7 +94,7 @@ export interface Novedad {
   sku: string;
   talla: string | null;
   color: string | null;
-  // Subida de precio. Si vino del 💲 de un modelo (db/precio_modelo_01.sql), es
+  // Cambio de precio. Si vino del 💲 de un modelo (db/precio_modelo_01.sql), es
   // UNA línea para todas sus variantes: `variants` > 0, productName es el
   // nombre del modelo y oldPrice/newPrice son el más bajo (…Max, el más alto).
   oldPrice?: number;
@@ -88,6 +102,10 @@ export interface Novedad {
   variants?: number;
   oldPriceMax?: number;
   newPriceMax?: number;
+  // Cuántas filas subieron y cuántas bajaron (bajar: db/precios_bajar_01.sql).
+  // Ver priceDirection.
+  raised?: number;
+  lowered?: number;
   // Transferencia
   quantity?: number;
   fromStoreId?: string;
@@ -164,7 +182,7 @@ export async function fetchNovedades(
   if (transfers.error) return { rows: [], error: transfers.error.message || 'No se pudieron cargar las transferencias.' };
 
   const rows: Novedad[] = [];
-  // Subidas del 💲 de un modelo: una línea por lote, con el nombre del modelo.
+  // Cambios del 💲 de un modelo: una línea por lote, con el nombre del modelo.
   const batches = new Map<string, Novedad>();
   const batchGroup = new Map<string, string>();
   for (const raw of prices.data ?? []) {
@@ -173,9 +191,11 @@ export async function fetchNovedades(
       products: ProductEmbed; profiles: { full_name: string } | null;
       batch_id?: string | null; group_id?: string | null;
     };
+    const oldP = Number(p.old_price) || 0;
+    const newP = Number(p.new_price) || 0;
+    const up = newP > oldP ? 1 : 0;
+    const down = newP < oldP ? 1 : 0;
     if (p.batch_id) {
-      const oldP = Number(p.old_price) || 0;
-      const newP = Number(p.new_price) || 0;
       const b = batches.get(p.batch_id);
       if (b) {
         b.variants = (b.variants ?? 0) + 1;
@@ -183,6 +203,8 @@ export async function fetchNovedades(
         b.oldPriceMax = Math.max(b.oldPriceMax ?? oldP, oldP);
         b.newPrice = Math.min(b.newPrice ?? newP, newP);
         b.newPriceMax = Math.max(b.newPriceMax ?? newP, newP);
+        b.raised = (b.raised ?? 0) + up;
+        b.lowered = (b.lowered ?? 0) + down;
         if (p.created_at > b.created_at) b.created_at = p.created_at;
       } else {
         const row: Novedad = {
@@ -199,6 +221,8 @@ export async function fetchNovedades(
           newPrice: newP,
           newPriceMax: newP,
           variants: 1,
+          raised: up,
+          lowered: down,
         };
         batches.set(p.batch_id, row);
         if (p.group_id) batchGroup.set(p.batch_id, p.group_id);
@@ -215,8 +239,10 @@ export async function fetchNovedades(
       sku: p.products?.sku_barcode ?? '',
       talla: p.products?.talla ?? null,
       color: p.products?.color ?? null,
-      oldPrice: Number(p.old_price) || 0,
-      newPrice: Number(p.new_price) || 0,
+      oldPrice: oldP,
+      newPrice: newP,
+      raised: up,
+      lowered: down,
     });
   }
   // El nombre del modelo (las variantes pueden llamarse distinto si se

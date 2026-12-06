@@ -19,6 +19,28 @@ propuestas ni identificadores de servicios.
   desarrollo, n8n, servidor del POS y tienda online (2026-12-06). Falta: que cada tienda recargue
   la pestaña del POS y, desde el 2026-12-20 y antes de enero, desactivar las heredadas en el panel.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
+- **En el repo, sin aplicar ni desplegar (2026-12-06):** módulos 18 (subir y bajar precios) y 19
+  (códigos sin repetir entre tiendas). Ver «Por aplicar y desplegar».
+
+## Por aplicar y desplegar
+
+Orden: respaldo → SQL (con las tiendas cerradas) → desplegar el front → pruebas.
+
+1. `db/codigos_00_diagnostico.sql` (solo lectura, se puede correr ya): cuántos números de código
+   están repetidos entre tiendas. El resultado tiene nombres de productos: no se sube al repo.
+2. `db/precios_bajar_01.sql` y `db/codigos_01_sin_repetir.sql`, enteros, cada uno con su
+   verificación. Anotar aquí el día en «Migraciones aplicadas».
+3. Desplegar el front.
+4. Pruebas en la tienda:
+   - Usuarios: la columna dice «Precios» con No / Subir / Subir y bajar. Poner «Subir y bajar» a la
+     cuenta que lo necesita (pide confirmación; queda en ámbar).
+   - Con esa cuenta, en Inventario, ✏️ de un producto (Reponer Stock): bajar el precio. Debajo dice
+     «▼ Baja de …» en rojo; Guardar funciona y el precio nuevo se ve en la lista.
+   - En el 💲 de un modelo (si está encendido en esa tienda): bajar todas las tallas.
+   - Con la cuenta del dueño, Novedades: las dos bajadas salen como «Bajada de precio», en rojo.
+   - En Usuarios, volver a «Subir». Con la cuenta de la cajera, recargar Inventario: bajar ya no
+     deja guardar («Solo se puede subir»).
+   - Crear un producto nuevo en cada tienda: el código sale como siempre (`ROP-…` / `JUG-…`).
 
 ## Migraciones aplicadas en producción
 
@@ -64,6 +86,16 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-06, subir y bajar precios; códigos sin repetir.** Dos pedidos del dueño. (1) Que una
+  cajera pueda, por un tiempo, también bajar precios, con un interruptor suyo en Usuarios: permiso
+  «Subir y bajar» (README, módulo 18). (2) Vio dos productos, uno en cada tienda, con el mismo
+  número de código: el número se sorteaba mirando solo el propio prefijo. Desde ahora se compara
+  con los de todas las tiendas (README, módulo 19); los repetidos que ya existen no se tocan.
+  `raise_product_price`, `set_model_price`, `profiles_perm_guard` y `_traslado_variant_in_group`
+  se mudan a los archivos nuevos; antes se comprobó que las cuatro, en el esquema del respaldo del
+  2026-12-05, eran idénticas a las de `db/`. Probado en un Postgres 17 local (Docker) con ese
+  esquema y datos inventados: 29 comprobaciones de precios y el caso del código repetido antes y
+  después. Sin probar todavía en el navegador.
 - **2026-12-06, claves nuevas de Supabase en el equipo de desarrollo.** Se crean en el panel una
   publishable y una secret por componente (servidor del POS, n8n, desarrollo). En el `.env.local`
   local se cambian los dos valores; los nombres de las variables siguen igual. Probado en
