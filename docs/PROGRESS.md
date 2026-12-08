@@ -8,9 +8,9 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-07)
 
-- **Producción:** `pos.ganeshastores.com`, commit `f106f7e`, desplegado el 2026-12-07 a las 20:30
-  con `/root/bin/desplegar-ganeshas-pos.sh` (antes `ceb91e8`). Lo posterior a `f106f7e` en GitHub
-  son cambios de comentarios y textos, sin desplegar.
+- **Producción:** `pos.ganeshastores.com`, commit `8f8c9d4`, desplegado el 2026-12-07 a las 20:57
+  con `/root/bin/desplegar-ganeshas-pos.sh`. Ese día hubo dos despliegues: `f106f7e` a las 20:30
+  (módulos 18 y 19; antes estaba `ceb91e8`) y la limpieza del repo a las 20:57.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
 - **Último respaldo de la base:** 2026-12-05, completo (esquema y datos), con una restauración
   ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el respaldo automático diario del equipo
@@ -102,11 +102,11 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   personas (ahora «el dueño» / «la cajera de mayor rango»), el informe PDF de `docs/`, el teléfono
   de ventas, el precio de una propuesta y dos identificadores de servicios en los flujos de n8n
   (vuelven a ser marcadores `REEMPLAZAR_…`). El `.gitignore` excluye ahora `*.pdf`, `*.xlsx` y
-  `*.docx`. Tres textos de pantalla pasan de nombrar al dueño a decir «el dueño»: se verán con el
-  próximo despliegue. Después se quitó `public/excel-example.jpg`, una foto de una exportación de
-  ventas con nombres de clientes que ningún código usaba y que la web servía sin iniciar sesión
-  (se dejará de servir con el próximo despliegue; la copia está en OneDrive), y el `.gitignore`
-  pasó a cubrir volcados, exportaciones, capturas y credenciales.
+  `*.docx`. Tres textos de pantalla pasan de nombrar al dueño a decir «el dueño». Después se quitó
+  `public/excel-example.jpg`, una foto de una exportación de ventas con nombres de clientes que
+  ningún código usaba y que la web servía sin iniciar sesión (la copia está en OneDrive), y el
+  `.gitignore` pasó a cubrir volcados, exportaciones, capturas y credenciales. Desplegado a las
+  20:57 (`8f8c9d4`): la foto ya da 404 desde fuera.
 - **2026-12-06, subir y bajar precios; códigos sin repetir.** Dos pedidos del dueño. (1) Que una
   cajera pueda, por un tiempo, también bajar precios, con un interruptor suyo en Usuarios: permiso
   «Subir y bajar» (README, módulo 18). (2) Vio dos productos, uno en cada tienda, con el mismo
