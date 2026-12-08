@@ -33,9 +33,12 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente de los módulos 18 y 19
 
-1. `db/codigos_00_diagnostico.sql` (solo lectura): cuántos números de código están repetidos entre
-   tiendas. El resultado tiene nombres de productos: no se sube al repo. El dueño decide cuáles se
-   cambian (hay que reimprimir la etiqueta).
+1. Códigos repetidos de antes: `db/codigos_00_diagnostico.sql` se corrió el 2026-12-07. Hay 11
+   números repetidos entre tiendas: en 10 los dos productos siguen activos y en 1 uno está
+   eliminado. No provocan ventas equivocadas (la caja y la pistola leen el código completo). El
+   resumen con la lista está en OneDrive para el dueño, con la sugerencia de dejarlos como están;
+   si decide cambiar alguno, hay que preparar los códigos nuevos (el botón «Cambiar código» del
+   inventario no propone uno libre) y reimprimir sus etiquetas.
 2. Pruebas en la tienda:
    - Usuarios: la columna dice «Precios» con No / Subir / Subir y bajar. Poner «Subir y bajar» a la
      cuenta que lo necesita (pide confirmación; queda en ámbar).
