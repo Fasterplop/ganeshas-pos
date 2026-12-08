@@ -83,7 +83,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://ixjhjgfdzrzcmmwutudt.supabase.co/rest/v1/rpc/wa_opt_out_by_phone",
+        "url": "https://REEMPLAZAR_PROYECTO.supabase.co/rest/v1/rpc/wa_opt_out_by_phone",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "supabaseApi",
         "sendBody": true,

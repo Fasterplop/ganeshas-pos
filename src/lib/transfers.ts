@@ -442,7 +442,7 @@ const ID_CHUNK = 100; // ids por `.in(...)`, para no hacer URLs larguísimas
  * Lo de la otra tienda que LLEGÓ a esta (por un traslado no deshecho o por una
  * transferencia), SE VENDIÓ aquí después de llegar y hoy ya no tiene unidades
  * aquí. `fetchForeignHere` solo trae lo que tiene stock > 0, así que al vender
- * la última pieza desaparecía del inventario sin dejar rastro. Gerardo lo pidió
+ * la última pieza desaparecía del inventario sin dejar rastro. El dueño lo pidió
  * el 2026-11-04 (una media de Juguetes enviada a Ropa y vendida allí): que
  * quede en 0, como un agotado propio, «para tener constancia».
  *

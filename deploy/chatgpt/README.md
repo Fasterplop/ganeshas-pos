@@ -1,9 +1,9 @@
 # ChatGPT conectado a Finanzas (plugin MCP)
 
-Gerardo le sube al plugin **Finanzas Ganesha** el estado de cuenta que ya
+El dueño le sube al plugin **Finanzas Ganesha** el estado de cuenta que ya
 descarga del banco. El plugin lo lee, lo compara con lo que ya está en el POS y
 deja las compras, gastos y abonos que faltan en **Finanzas → Bandeja**. Nada se
-registra hasta que Gerardo lo aprueba ahí.
+registra hasta que el dueño lo aprueba ahí.
 
 **Por qué un plugin y no un GPT:** OpenAI retira los GPT personalizados el
 11 de diciembre de 2026, y desde el 26 de octubre ya no se pueden crear. Su
@@ -47,7 +47,7 @@ pago de la compra o el gasto.
 **Seguridad:**
 - Solo se aceptan direcciones de retorno de `chatgpt.com`, `claude.ai` y
   `claude.com` (y `localhost` para pruebas). Así nadie puede registrar un
-  cliente propio y mandarle a Gerardo el enlace de "Permitir".
+  cliente propio y mandarle al dueño el enlace de "Permitir".
 - Solo se guarda el sha256 de cada código y de cada token.
 - Si el usuario deja de ser dueño, sus tokens dejan de funcionar.
 - En toda la conexión, lo único que escribe es la herramienta

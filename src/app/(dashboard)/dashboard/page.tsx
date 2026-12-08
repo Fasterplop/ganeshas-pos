@@ -984,7 +984,7 @@ export default function DashboardPage() {
   //   Ventas con Cashea  = todo lo vendido a través de Cashea (inicial incluida)
   //   Cashea (Procesado) = lo que Cashea le paga al comercio = con Cashea − iniciales
   //   Recibido en tienda = lo que entró en caja hoy = total − Cashea (Procesado)
-  // Cada inicial suma en el método con que se pagó (pedido de Gerardo): así
+  // Cada inicial suma en el método con que se pagó (pedido del dueño): así
   // Pago Móvil, Punto, etc. dicen todo lo que entró por ahí, inicial incluida.
   // Fiado: lo vendido fiado hoy está en el total pero NO entró en caja; lo que
   // entra son los abonos cobrados hoy (de ventas de hoy o de otros días), que
@@ -1042,7 +1042,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Fiado: sin tarjetas propias (pedido de Gerardo, 23-nov). Los abonos ya
+      {/* Fiado: sin tarjetas propias (pedido del dueño, 23-nov). Los abonos ya
           suman en Recibido y en su método; lo que deben está en Cuentas por cobrar. */}
 
       {/* Con / sin Cashea + iniciales cobradas. Los títulos hacen salto de

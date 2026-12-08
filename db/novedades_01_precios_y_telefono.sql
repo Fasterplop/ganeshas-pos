@@ -1,13 +1,13 @@
 -- ============================================================================
 -- Novedades (1): subir precios sin poder bajarlos, modo teléfono por cuenta,
--- Novedades del dueño y la cuenta «Anais y Karina».
+-- Novedades del dueño.
 --
--- POR QUÉ (propuesta del 17-oct-2026, aprobada por Gerardo):
+-- POR QUÉ (propuesta del 17-oct-2026, aprobada por el dueño):
 --   * La cajera de mayor rango (reposición «Todas») tiene que poder SUBIR el
 --     precio de un producto, nunca bajarlo, y el dueño tiene que enterarse.
 --   * Esa misma cuenta, con un solo correo, ve todo en la computadora y en el
 --     teléfono escáner solo Consultar precio y la caja.
---   * La cuenta la usan dos personas: pasa a llamarse «Anais y Karina».
+--   * La cuenta la usan dos personas: su nombre pasa a decirlo.
 --
 -- QUÉ CREA:
 --   1. profiles.can_raise_prices   — permiso «Subir precios» (Usuarios).
@@ -28,9 +28,11 @@
 --   5. Trigger profiles_perm_guard: nadie salvo el dueño (o el service role,
 --      que es lo que usa la pantalla Usuarios) cambia esas dos banderas.
 --   6. mark_novedades_seen(): el dueño marca sus Novedades como vistas.
---   7. La cuenta «anais de cordero» (o «Anais Cordero») pasa a «Anais y Karina» con los dos permisos
---      encendidos. Si no aparece EXACTAMENTE una cuenta con ese nombre, que
---      sea cajero con reposición «Todas», el archivo entero se deshace.
+--   7. (Ya no está en el archivo.) El 2026-10-18 este archivo renombró la
+--      cuenta compartida de la cajera de mayor rango y le encendió los dos
+--      permisos. Fue un cambio de datos de una sola vez y ya está hecho; se
+--      quitó para no publicar nombres en el repositorio. Hoy esos permisos se
+--      cambian en Usuarios.
 --
 -- Las Novedades de transferencias leen stock_transfers, que ya existe (su
 -- nota es el motivo). Este archivo no toca transfer_stock ni
@@ -52,7 +54,6 @@
 --   DROP FUNCTION public.raise_product_price(uuid, numeric);
 --   DROP FUNCTION public.mark_novedades_seen();
 --   NOTIFY pgrst, 'reload schema';
--- El nombre de la cuenta se cambia a mano si hiciera falta.
 -- ============================================================================
 
 SET lock_timeout = '5s';
@@ -168,51 +169,16 @@ $$;
 REVOKE ALL ON FUNCTION public.mark_novedades_seen() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mark_novedades_seen() TO authenticated;
 
--- ----------------------------------------------------------------------------
--- 7. «anais de cordero» (así está en producción el 2026-10-18) → «Anais y Karina», con los dos permisos. Solo esa
---    cuenta: los demás cajeros quedan como estaban (las columnas nacen en
---    false). Si ya se renombró en una corrida anterior, no hace nada.
--- ----------------------------------------------------------------------------
-DO $$
-DECLARE
-  v_count integer;
-  v_id    uuid;
-BEGIN
-  SELECT COUNT(*), MIN(id::text)::uuid
-    INTO v_count, v_id
-    FROM public.profiles
-   WHERE trim(full_name) ILIKE 'ana_s cordero' OR trim(full_name) ILIKE 'ana_s de cordero';
-
-  IF v_count = 0 THEN
-    IF EXISTS (SELECT 1 FROM public.profiles WHERE full_name = 'Anais y Karina') THEN
-      RAISE NOTICE 'La cuenta ya se llama «Anais y Karina»: no se toca.';
-      RETURN;
-    END IF;
-    RAISE EXCEPTION 'No hay ninguna cuenta llamada «Anais Cordero». No se aplicó nada: revisar el nombre exacto en profiles.';
-  END IF;
-  IF v_count > 1 THEN
-    RAISE EXCEPTION 'Hay % cuentas llamadas «Anais Cordero». No se aplicó nada.', v_count;
-  END IF;
-
-  IF NOT EXISTS (SELECT 1 FROM public.profiles
-                  WHERE id = v_id AND role::text = 'cashier' AND can_restock_all) THEN
-    RAISE EXCEPTION '«Anais Cordero» no es cajero con reposición «Todas». No se aplicó nada.';
-  END IF;
-
-  UPDATE public.profiles
-     SET full_name = 'Anais y Karina',
-         can_raise_prices = true,
-         phone_simple_mode = true
-   WHERE id = v_id;
-END;
-$$;
+-- 7. (Quitado: el cambio de nombre de la cuenta compartida se hizo una sola
+--    vez el 2026-10-18. Ver la cabecera.)
 
 NOTIFY pgrst, 'reload schema';
 
 -- ----------------------------------------------------------------------------
 -- 8. Verificación. Esperado: columnas = 3, rls_activa = true,
 --    politicas_price_changes = 1, los 2 RPC y los 2 triggers en true,
---    con_subir_precios = 1, con_modo_telefono = 1, cuentas_anais_y_karina = 1.
+--    con_subir_precios y con_modo_telefono: los que se hayan encendido en
+--    Usuarios (al aplicarlo por primera vez, 1 y 1).
 --    politicas_de_profiles es solo para leerla (no está en db/).
 -- ----------------------------------------------------------------------------
 SELECT
@@ -227,6 +193,5 @@ SELECT
   EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'profiles_perm_guard' AND NOT tgisinternal)  AS trigger_permisos,
   (SELECT COUNT(*) FROM public.profiles WHERE can_raise_prices)                               AS con_subir_precios,
   (SELECT COUNT(*) FROM public.profiles WHERE phone_simple_mode)                              AS con_modo_telefono,
-  (SELECT COUNT(*) FROM public.profiles WHERE full_name = 'Anais y Karina')                   AS cuentas_anais_y_karina,
   (SELECT string_agg(policyname || ' [' || cmd || '] ' || COALESCE(qual, '') || ' / ' || COALESCE(with_check, ''), E'\n')
      FROM pg_policies WHERE schemaname = 'public' AND tablename = 'profiles')                 AS politicas_de_profiles;

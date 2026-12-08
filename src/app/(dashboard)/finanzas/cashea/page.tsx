@@ -2,7 +2,7 @@
 
 // Finanzas → Cashea: lo vendido con Cashea, por período y día por día.
 //
-// Es SOLO un reporte (pedido de Gerardo: «solo poner el reporte, sin tantas
+// Es SOLO un reporte (pedido del dueño: «solo poner el reporte, sin tantas
 // cosas»). Sale entero de las ventas que la caja ya registra: no hay nada que
 // anotar a mano, ni pagos de Cashea, ni clientes.
 //

@@ -1,7 +1,7 @@
 'use client';
 
 // Traslados: enviar mercancía a la otra tienda y confirmar lo que llega
-// (propuesta «Cashea + Traslados» v2, aprobada por Gerardo el 2026-10-30).
+// (propuesta «Cashea + Traslados» v2, aprobada por el dueño el 2026-10-30).
 //
 // Inicio (paso 1): «Enviar a <la otra tienda>», lo que está «Por recibir» y la
 // lista de envíos con su estado. La cajera envía solo desde su tienda y a un

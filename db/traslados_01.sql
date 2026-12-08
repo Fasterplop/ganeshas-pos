@@ -2,7 +2,7 @@
 -- Traslados (1): envíos en lote de una tienda a la otra, y el «gemelo» de cada
 -- pieza en la tienda que la recibe.
 --
--- POR QUÉ (propuesta «Cashea + Traslados» v2, aprobada por Gerardo el
+-- POR QUÉ (propuesta «Cashea + Traslados» v2, aprobada por el dueño el
 -- 2026-10-30): con el botón ⇄ del inventario la cajera decidía cinco cosas por
 -- pieza, la otra tienda no se enteraba y lo enviado llegaba SUELTO, fuera de
 -- su producto padre. Traslados es una sección aparte: se pistolean las piezas,

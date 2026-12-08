@@ -6,32 +6,30 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-06)
+## Estado (2026-12-07)
 
-- **Producción:** `pos.ganeshastores.com`, commit `ceb91e8` (2026-11-23), desplegado ese mismo día.
-  GitHub y el servidor están en el mismo commit. Recompilado el 2026-12-06, sin cambiar de commit,
-  para incrustar la clave publishable nueva.
+- **Producción:** `pos.ganeshastores.com`, commit `f106f7e`, desplegado el 2026-12-07 a las 20:30
+  con `/root/bin/desplegar-ganeshas-pos.sh` (antes `ceb91e8`). Lo posterior a `f106f7e` en GitHub
+  son cambios de comentarios y textos, sin desplegar.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
-- **Último respaldo:** 2026-12-05, completo (esquema y datos), con una restauración ensayada en
-  local. Se guarda fuera del repo, con una segunda copia cifrada. Se repite a mano de vez en cuando.
+- **Último respaldo de la base:** 2026-12-05, completo (esquema y datos), con una restauración
+  ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el respaldo automático diario del equipo
+  solo cifra y copia a OneDrive los volcados que ya existen, no vuelca la base. Los SQL del
+  2026-12-07 se aplicaron sin un volcado nuevo: el siguiente, cuanto antes.
 - **En curso:** paso a las claves nuevas de Supabase (*publishable* y *secret*), porque las heredadas
   se retiran a principios de 2027. Sin cambios de código: solo cambian los valores. Hecho: equipo de
   desarrollo, n8n, servidor del POS y tienda online (2026-12-06). Falta: que cada tienda recargue
   la pestaña del POS y, desde el 2026-12-20 y antes de enero, desactivar las heredadas en el panel.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
-- **En el repo, sin aplicar ni desplegar (2026-12-06):** módulos 18 (subir y bajar precios) y 19
-  (códigos sin repetir entre tiendas). Ver «Por aplicar y desplegar».
+- **Módulos 18 (subir y bajar precios) y 19 (códigos sin repetir):** SQL aplicado y desplegado el
+  2026-12-07. Faltan las pruebas en la tienda y el diagnóstico de códigos (abajo).
 
-## Por aplicar y desplegar
+## Pendiente de los módulos 18 y 19
 
-Orden: respaldo → SQL (con las tiendas cerradas) → desplegar el front → pruebas.
-
-1. `db/codigos_00_diagnostico.sql` (solo lectura, se puede correr ya): cuántos números de código
-   están repetidos entre tiendas. El resultado tiene nombres de productos: no se sube al repo.
-2. `db/precios_bajar_01.sql` y `db/codigos_01_sin_repetir.sql`, enteros, cada uno con su
-   verificación. Anotar aquí el día en «Migraciones aplicadas».
-3. Desplegar el front.
-4. Pruebas en la tienda:
+1. `db/codigos_00_diagnostico.sql` (solo lectura): cuántos números de código están repetidos entre
+   tiendas. El resultado tiene nombres de productos: no se sube al repo. El dueño decide cuáles se
+   cambian (hay que reimprimir la etiqueta).
+2. Pruebas en la tienda:
    - Usuarios: la columna dice «Precios» con No / Subir / Subir y bajar. Poner «Subir y bajar» a la
      cuenta que lo necesita (pide confirmación; queda en ámbar).
    - Con esa cuenta, en Inventario, ✏️ de un producto (Reponer Stock): bajar el precio. Debajo dice
@@ -52,6 +50,8 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/precios_bajar_01.sql` | 2026-12-07 | Verificación: `columna` 1, `con_bajar_precios` 0, `check_price_changes` = `CHECK ((new_price <> old_price))`, las otras cinco en true |
+| `db/codigos_01_sin_repetir.sql` | 2026-12-07 | Verificación: `compara_prefijos` y `cerrada_para_la_api` en true |
 | `db/fiado_01_enum.sql`, `db/fiado_02_schema.sql` | Antes del 2026-12-05 | Existen `fiado_payments` y sus funciones |
 | `db/precio_modelo_01.sql` | Antes del 2026-12-05 | Existe `store_settings` con `model_price_enabled` |
 | `db/cashea_initial_method.sql` | Antes del 2026-12-05 | Existen las columnas en `sales` |
@@ -86,6 +86,17 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-07, módulos 18 y 19 en producción; limpieza del repo.** Se aplicaron los dos SQL (las
+  verificaciones, en la tabla de migraciones) y se desplegó `f106f7e` desde este equipo por SSH
+  (la clave está en el agente de 1Password), con el script del servidor: primero `--comprobar`,
+  después el despliegue; `/login` responde 200 desde fuera y las dos instancias están en línea.
+  Desde Git Bash, la ruta del script hay que pasarla con `MSYS_NO_PATHCONV=1`, o Git Bash la
+  convierte en una ruta de Windows. Después, sin desplegar, se quitaron del repo los nombres de
+  personas (ahora «el dueño» / «la cajera de mayor rango»), el informe PDF de `docs/`, el teléfono
+  de ventas, el precio de una propuesta y dos identificadores de servicios en los flujos de n8n
+  (vuelven a ser marcadores `REEMPLAZAR_…`). El `.gitignore` excluye ahora `*.pdf`, `*.xlsx` y
+  `*.docx`. Tres textos de pantalla pasan de nombrar al dueño a decir «el dueño»: se verán con el
+  próximo despliegue.
 - **2026-12-06, subir y bajar precios; códigos sin repetir.** Dos pedidos del dueño. (1) Que una
   cajera pueda, por un tiempo, también bajar precios, con un interruptor suyo en Usuarios: permiso
   «Subir y bajar» (README, módulo 18). (2) Vio dos productos, uno en cada tienda, con el mismo

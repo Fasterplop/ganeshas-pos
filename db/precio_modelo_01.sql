@@ -2,10 +2,10 @@
 -- Precio por modelo: cambiar de una vez el precio de TODAS las variantes de un
 -- producto padre.
 --
--- POR QUÉ (propuesta del 17-nov-2026, $15, aprobada por Gerardo):
+-- POR QUÉ (propuesta del 17-nov-2026, aprobada por el dueño):
 --   Hoy el precio se cambia talla por talla (CHEMIS POLO NIÑO tiene 92
 --   variantes: 92 veces). Con el ícono 💲 de la fila del modelo se cambian
---   todas juntas. Gerardo decide en Usuarios en qué tienda se usa: por ahora
+--   todas juntas. El dueño decide en Usuarios en qué tienda se usa: por ahora
 --   NO la quiere en la Tienda de Juguetes.
 --
 -- QUÉ CREA:
@@ -13,7 +13,7 @@
 --      usuario con sesión lo LEE (el inventario decide si muestra el 💲); nadie
 --      lo escribe por la API: lo cambia la pantalla Usuarios con el service
 --      role, después de comprobar que quien pide es el dueño. Nace APAGADO en
---      todas las tiendas: Gerardo lo enciende en la tienda que quiera.
+--      todas las tiendas: el dueño lo enciende en la tienda que quiera.
 --   2. price_changes.batch_id y price_changes.group_id: las subidas de un
 --      modelo hechas por un cajero comparten batch_id, y Novedades las muestra
 --      como UNA línea («6 variantes»), no una por talla. group_id va sin llave

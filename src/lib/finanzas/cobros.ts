@@ -1,6 +1,6 @@
 // Cobros por tienda y forma de pago: cuánto dinero entró, y por dónde.
 //
-// Pedido de Gerardo (23-nov-2026, con su dibujo del «Resumen financiero»):
+// Pedido del dueño (23-nov-2026, con su dibujo del «Resumen financiero»):
 // necesita saber cuánto entró por cada forma de pago para declarar.
 //
 // Sigue la MISMA regla que el desglose de Reportes («Ventas de Hoy»):

@@ -1,7 +1,7 @@
 // El menú de la app: una sola lista para el menú lateral (computadora) y la
 // barra de arriba (teléfono).
 //
-// Pedido de Gerardo (23-nov-2026, con su dibujo «Menú compacto»):
+// Pedido del dueño (23-nov-2026, con su dibujo «Menú compacto»):
 //   * El dueño ve arriba Reportes, Registro de ventas e Inventario, y debajo
 //     tres grupos que se abren al tocarlos: Clientes y cobros, Productos y
 //     Administración.

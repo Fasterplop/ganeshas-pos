@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Inicial de Cashea con su método de pago.
 --
--- POR QUÉ (pedido de Gerardo, 11-nov-2026, docs/propuesta-inicial-cashea.pdf):
+-- POR QUÉ (pedido del dueño, 11-nov-2026, docs/propuesta-inicial-cashea.pdf):
 --   La caja guarda CUÁNTO se pagó de inicial (sales.cashea_initial_usd) pero
 --   no CÓMO: las cajeras lo escribían a mano en «Referencia». Ahora la caja
 --   pregunta «¿Cómo pagó la inicial?» con los métodos de siempre y Reportes

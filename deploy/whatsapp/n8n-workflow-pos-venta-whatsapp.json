@@ -64,7 +64,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://graph.facebook.com/v23.0/4055818171385297/messages",
+        "url": "https://graph.facebook.com/v23.0/REEMPLAZAR_PHONE_NUMBER_ID/messages",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,

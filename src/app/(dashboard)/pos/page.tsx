@@ -363,7 +363,7 @@ export default function POSPage() {
     : 0;
   const maxBlocksByTotal = Math.floor(totalAfterManual / loyaltyCfg.discount_per_block_usd);
   const maxBlocks = Math.max(0, Math.min(maxBlocksByBalance, maxBlocksByTotal));
-  // Al fiar no se canjean puntos (pedido de Gerardo).
+  // Al fiar no se canjean puntos (pedido del dueño).
   const activeRedeemBlocks = fiadoMode ? 0 : redeemBlocks;
   const redemptionDiscount = activeRedeemBlocks * loyaltyCfg.discount_per_block_usd;
   const pointsToConsume = activeRedeemBlocks * loyaltyCfg.points_per_block;
@@ -1124,7 +1124,7 @@ export default function POSPage() {
       if (casheaInitialNum > 0 && casheaInitialNum >= casheaLegAmount) {
         return showNotification(`La inicial de Cashea debe ser menor al monto que va por Cashea ($${casheaLegAmount.toFixed(2)})`, 'error');
       }
-      // Cómo se pagó la inicial: obligatorio si hay inicial (pedido de Gerardo).
+      // Cómo se pagó la inicial: obligatorio si hay inicial (pedido del dueño).
       if (casheaInitialRounded > 0) {
         if (!casheaInitialMethod) {
           return showNotification('Elige cómo pagó la inicial de Cashea', 'error');

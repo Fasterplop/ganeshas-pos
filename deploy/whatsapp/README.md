@@ -116,7 +116,7 @@ curl -s http://127.0.0.1:5678 >/dev/null && echo "n8n arriba"
      ⭐ Puntos ganados: {{1}}
      🏆 Puntos acumulados: {{2}}
 
-     📞 Atención en ventas: 0426 4259352
+     📞 Atención en ventas: <número de ventas de la tienda>
      📦 Hacemos envíos a toda Venezuela.
      ```
    - Valores de ejemplo (Meta los pide): `{{1}}` = `15`, `{{2}}` = `120`.

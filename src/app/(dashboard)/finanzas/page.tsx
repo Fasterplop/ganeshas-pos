@@ -8,11 +8,11 @@
 // Los ingresos se LEEN de `sales` (la tabla del POS) sin escribir ni una fila:
 // es el único punto donde este módulo toca el resto del sistema.
 //
-// «Ventas por tienda» y «Cobros por tienda y forma de pago» (pedido de Gerardo,
+// «Ventas por tienda» y «Cobros por tienda y forma de pago» (pedido del dueño,
 // 23-nov-2026): cuánto entró por cada forma de pago, para declarar. Se arma con
 // src/lib/finanzas/cobros.ts, con la misma regla que el desglose de Reportes.
 //
-// La pantalla sigue el dibujo de Gerardo: filtro de tienda y fechas, cuatro
+// La pantalla sigue el dibujo del dueño: filtro de tienda y fechas, cuatro
 // tarjetas (ventas, compras y gastos, gastos operativos, efectivo), ventas por
 // tienda, cobros por tienda y forma de pago, próximos pagos y dónde está el
 // dinero. El filtro de tienda solo toca lo que sale de las ventas.
@@ -106,8 +106,8 @@ const renderMethodIcon = (key: string) => {
 const filterField =
   'h-10 border border-slate-300 rounded-lg px-3 bg-white text-sm text-slate-800 ' +
   'focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500';
-// Percha para la tienda de ropa y osito para la de juguetes, como la foto de
-// Gerardo. Lucide no trae ninguno de los dos: van dibujados con el mismo trazo.
+// Percha para la tienda de ropa y osito para la de juguetes, como la foto del
+// dueño. Lucide no trae ninguno de los dos: van dibujados con el mismo trazo.
 type IconProps = { className?: string };
 const svgProps = {
   viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2,
@@ -163,7 +163,7 @@ const KIND_LABEL: Record<string, string> = { compra: 'Compra', gasto: 'Gasto', e
 export default function ResumenPage() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
-  // El Resumen abre siempre en «Este mes», como la foto de Gerardo (23-nov).
+  // El Resumen abre siempre en «Este mes», como la foto del dueño (23-nov).
   // Tiene su propio período: el filtro compartido de las otras pestañas arranca
   // en todo el historial a propósito (ver useFinanceFilters) y no se toca.
   const [dateRange, setDateRange] = useState<FinDateRange>(() => ({
@@ -663,7 +663,7 @@ export default function ResumenPage() {
       <div className="space-y-5">
         <FinNotice notice={notice} onClose={() => setNotice(null)} />
 
-        {/* Filtros en UNA fila, como la foto de Gerardo: Tienda, Desde, Hasta, Hoy,
+        {/* Filtros en UNA fila, como la foto del dueño: Tienda, Desde, Hasta, Hoy,
             Este mes. No usan inputClass: trae w-full y cada campo ocupaba toda
             la línea (así salió en producción el 23-nov). */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

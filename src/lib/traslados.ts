@@ -37,7 +37,7 @@ const PAGE = 1000;
 const ERRORS: Record<string, string> = {
   NOT_AUTHORIZED_STORE: 'Solo puedes enviar desde tu tienda y recibir lo que llega a ella.',
   NOT_AUTHORIZED: 'No tienes permiso para hacer traslados.',
-  ONLY_OWNER_AFTER_RECEIVED: 'La otra tienda ya confirmó este envío: solo Gerardo lo puede deshacer. Para devolver algo, envíalo de vuelta.',
+  ONLY_OWNER_AFTER_RECEIVED: 'La otra tienda ya confirmó este envío: solo el dueño lo puede deshacer. Para devolver algo, envíalo de vuelta.',
   INSUFFICIENT_STOCK: 'No hay unidades de {sku} en esta tienda (es de la otra tienda y aquí no queda ninguna). No se envió nada.',
   TARGET_INVALID: 'El producto elegido para {sku} ya no está en la otra tienda. Elige otro. No se envió nada.',
   PRODUCT_INACTIVE: '{sku} está eliminado del inventario: quítalo del envío. No se envió nada.',

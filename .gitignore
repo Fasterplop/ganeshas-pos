@@ -45,3 +45,9 @@ next-env.d.ts
 
 # lector de codigos de la camara: lo copia scripts/copy-zxing-wasm.mjs en predev/prebuild
 /public/zxing
+
+# Informes y propuestas para el dueño: van en OneDrive (02-Clientes/GaneshaStores),
+# nunca a este repositorio, que es público.
+*.pdf
+*.xlsx
+*.docx

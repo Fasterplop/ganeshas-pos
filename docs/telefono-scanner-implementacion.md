@@ -1,6 +1,6 @@
 # Teléfono escáner: consulta de precios, etiqueta sin precio y ofertas
 
-Implementación de la propuesta del 16-sep-2026, preparada para Gerardo.
+Implementación de la propuesta del 16-sep-2026, preparada para el dueño.
 Este documento explica **qué se construyó, cómo funciona y cómo se pone en marcha**.
 
 La propuesta vendía tres cosas; se construyeron las tres, más un pedido posterior del cliente:
@@ -274,7 +274,7 @@ directo del formulario ya no manda `sku_barcode`.
 De la sección «Puntos a tener en cuenta» de la propuesta:
 
 - **Normativa de precios.** En Venezuela la SUNDDE exige que los precios estén marcados.
-  **Gerardo debe confirmar con su contador o asesor** que quitar el precio de la etiqueta no trae
+  **El dueño debe confirmar con su contador o asesor** que quitar el precio de la etiqueta no trae
   problemas en una inspección. Si hace falta, la versión «Con precio» sigue disponible y se
   activa con un clic.
 - **Clientes sin precio a la vista.** Conviene tener siempre un empleado con el teléfono en el piso

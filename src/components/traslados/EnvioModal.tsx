@@ -4,7 +4,7 @@
 //
 // En la tienda que recibe y mientras está pendiente: «Te llegó un envío» con
 // «✓ Todo llegó» o «Falta algo» (lo que no llegó vuelve a la tienda que envió
-// y Gerardo lo ve en Novedades), y «Enlazar» en lo que llegó con su padre de
+// y el dueño lo ve en Novedades), y «Enlazar» en lo que llegó con su padre de
 // origen. En cualquier otro caso es solo para ver.
 
 import { useState } from 'react';
@@ -182,7 +182,7 @@ export default function EnvioModal({
             missingMode ? (
               <div className="space-y-2">
                 <p className="text-xs text-slate-500">
-                  Lo que no llegó vuelve a {from} y Gerardo lo ve en Novedades.
+                  Lo que no llegó vuelve a {from} y el dueño lo ve en Novedades.
                 </p>
                 <div className="flex gap-2">
                   <button

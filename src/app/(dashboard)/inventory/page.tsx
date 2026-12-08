@@ -534,7 +534,7 @@ export default function InventoryPage() {
 
   // Pasar un producto entero a la otra tienda (cuando se creó en la tienda
   // equivocada): solo el dueño, desde el ✏️ de su tienda (propuesta v2:
-  // «Pasarlo entero lo hace Gerardo, desde el ✎»). Mandar piezas se hace en
+  // «Pasarlo entero lo hace el dueño, desde el ✎»). Mandar piezas se hace en
   // Traslados. Hace falta que exista exactamente UNA otra tienda activa.
   const otherViewStore = otherStore(stores, viewStoreId);
   const canMoveProduct = transfersOn && isOwner && isOwnStore && !!otherViewStore;
@@ -1955,7 +1955,7 @@ const handleExportCSV = async () => {
   // en la tabla (lo traído suma lo que hay en los estantes; lo vendido aquí
   // está en 0 y solo suma como producto). Stock bajo, solo lo propio. Agotados,
   // lo propio y lo de la otra tienda que llegó, se vendió aquí y quedó en 0
-  // (pedido de Gerardo, 2026-11-04: «como si se vendiera», para tener constancia).
+  // (pedido del dueño, 2026-11-04: «como si se vendiera», para tener constancia).
   const totalProducts = products.length + foreignProducts.length;
   const totalUnits = [...products, ...foreignProducts].reduce((sum, p) => sum + (p.stock || 0), 0);
   const totalCost = [...products, ...foreignProducts].reduce((sum, p) => sum + (p.price || 0) * (p.stock || 0), 0);

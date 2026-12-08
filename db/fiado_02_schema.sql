@@ -5,7 +5,7 @@
 -- docs/propuesta-fiado-permiso.pdf, aprobadas):
 --   * El cliente se lleva la mercancía, deja (o no) un abono inicial y paga el
 --     resto después, en uno o varios abonos.
---   * Solo fía y cobra quien Gerardo autorice: UN permiso por empleado
+--   * Solo fía y cobra quien el dueño autorice: UN permiso por empleado
 --     (Usuarios) habilita a la vez «Fiado» en la caja y «Cuentas por cobrar».
 --   * Al fiar no se ganan ni se canjean puntos. Al terminar de pagar, se suman
 --     o no según un interruptor por tienda (opción A de la propuesta).
