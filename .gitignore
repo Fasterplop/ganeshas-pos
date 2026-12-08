@@ -40,14 +40,58 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# backups de la base de datos (contienen datos de clientes)
-/backups
-
 # lector de codigos de la camara: lo copia scripts/copy-zxing-wasm.mjs en predev/prebuild
 /public/zxing
 
-# Informes y propuestas para el dueño: van en OneDrive (02-Clientes/GaneshaStores),
-# nunca a este repositorio, que es público.
+# ─── ESTE REPOSITORIO ES PÚBLICO ─────────────────────────────────────────────
+# Lo de abajo no se sube nunca: puede llevar datos de clientes, cifras del
+# negocio o credenciales. Los documentos para el dueño van en OneDrive
+# (02-Clientes/GaneshaStores). Ojo con public/: lo que se ponga ahí, además,
+# la web se lo entrega a cualquiera, sin iniciar sesión.
+
+# Respaldos y volcados de la base (db/ sí se versiona: son las migraciones)
+/backups
+*.dump
+*.backup
+*.sql.gz
+/*.sql
+backup*.sql
+
+# Exportaciones de datos y archivos comprimidos o cifrados
+*.csv
+*.xls
+*.ods
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.gpg
+
+# Informes, propuestas y documentos para el dueño
 *.pdf
 *.xlsx
 *.docx
+*.doc
+*.pptx
+*.odt
+
+# Capturas y fotos de pantalla (pueden mostrar clientes, ventas o mensajes)
+Screenshot*
+Captura*
+WhatsApp Image*
+/docs/**/*.png
+/docs/**/*.jpg
+/docs/**/*.jpeg
+/docs/**/*.webp
+
+# Credenciales
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*credentials*.json
+*service-account*.json
+
+# Ajustes locales de las herramientas
+.claude/settings.local.json

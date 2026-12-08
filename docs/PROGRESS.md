@@ -15,7 +15,14 @@ propuestas ni identificadores de servicios.
 - **Último respaldo de la base:** 2026-12-05, completo (esquema y datos), con una restauración
   ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el respaldo automático diario del equipo
   solo cifra y copia a OneDrive los volcados que ya existen, no vuelca la base. Los SQL del
-  2026-12-07 se aplicaron sin un volcado nuevo: el siguiente, cuanto antes.
+  2026-12-07 se aplicaron sin un volcado nuevo. Decidido ese día: el siguiente volcado se hace antes
+  del próximo cambio en la base, si no se hizo antes. `respaldo-pos.ps1` se lanza en una ventana
+  propia de PowerShell 7 (pide datos ocultos), no desde la sesión de Claude.
+- **Auth de Supabase:** registro público de cuentas desactivado (2026-12-07). Las cuentas se crean
+  solo desde Usuarios, con la API de administrador.
+- **Repositorio:** sigue público por decisión del 2026-12-07. El `.gitignore` excluye volcados,
+  exportaciones, informes, capturas y credenciales; lo que se ponga en `public/` lo sirve la web a
+  cualquiera.
 - **En curso:** paso a las claves nuevas de Supabase (*publishable* y *secret*), porque las heredadas
   se retiran a principios de 2027. Sin cambios de código: solo cambian los valores. Hecho: equipo de
   desarrollo, n8n, servidor del POS y tienda online (2026-12-06). Falta: que cada tienda recargue
@@ -96,7 +103,10 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   de ventas, el precio de una propuesta y dos identificadores de servicios en los flujos de n8n
   (vuelven a ser marcadores `REEMPLAZAR_…`). El `.gitignore` excluye ahora `*.pdf`, `*.xlsx` y
   `*.docx`. Tres textos de pantalla pasan de nombrar al dueño a decir «el dueño»: se verán con el
-  próximo despliegue.
+  próximo despliegue. Después se quitó `public/excel-example.jpg`, una foto de una exportación de
+  ventas con nombres de clientes que ningún código usaba y que la web servía sin iniciar sesión
+  (se dejará de servir con el próximo despliegue; la copia está en OneDrive), y el `.gitignore`
+  pasó a cubrir volcados, exportaciones, capturas y credenciales.
 - **2026-12-06, subir y bajar precios; códigos sin repetir.** Dos pedidos del dueño. (1) Que una
   cajera pueda, por un tiempo, también bajar precios, con un interruptor suyo en Usuarios: permiso
   «Subir y bajar» (README, módulo 18). (2) Vio dos productos, uno en cada tienda, con el mismo
