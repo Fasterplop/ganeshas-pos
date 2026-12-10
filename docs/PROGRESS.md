@@ -30,6 +30,13 @@ propuestas ni identificadores de servicios.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 - **Módulos 18 (subir y bajar precios) y 19 (códigos sin repetir):** SQL aplicado y desplegado el
   2026-12-07. Faltan las pruebas en la tienda y el diagnóstico de códigos (abajo).
+- **Siguiente módulo, en propuesta (2026-12-10):** asistente para preguntar con lenguaje natural.
+  Tiene tres partes: un chat dentro del POS con permisos por rol (los empleados ven solo lo que ya
+  ven en su pantalla, sin Finanzas ni reportes); consultas de ventas y stock por producto en el
+  conector de ChatGPT, que sigue siendo solo del dueño; y la corrección de ventas por el dueño, con
+  motivo y registro de cada cambio. Todo el chat es de solo consulta. Falta el visto bueno del
+  dueño; después, el plan de implementación. Antes del primer SQL hay que hacer un volcado nuevo de
+  la base: el último es del 2026-12-05 y los SQL del 2026-12-07 son posteriores.
 
 ## Pendiente de los módulos 18 y 19
 
