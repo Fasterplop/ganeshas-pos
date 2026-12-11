@@ -6,7 +6,7 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-07)
+## Estado (2026-12-10)
 
 - **Producción:** `pos.ganeshastores.com`, commit `8f8c9d4`, desplegado el 2026-12-07 a las 20:57
   con `/root/bin/desplegar-ganeshas-pos.sh`. Ese día hubo dos despliegues: `f106f7e` a las 20:30
@@ -30,13 +30,34 @@ propuestas ni identificadores de servicios.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 - **Módulos 18 (subir y bajar precios) y 19 (códigos sin repetir):** SQL aplicado y desplegado el
   2026-12-07. Faltan las pruebas en la tienda y el diagnóstico de códigos (abajo).
-- **Siguiente módulo, en propuesta (2026-12-10):** asistente para preguntar con lenguaje natural.
-  Tiene tres partes: un chat dentro del POS con permisos por rol (los empleados ven solo lo que ya
-  ven en su pantalla, sin Finanzas ni reportes); consultas de ventas y stock por producto en el
-  conector de ChatGPT, que sigue siendo solo del dueño; y la corrección de ventas por el dueño, con
-  motivo y registro de cada cambio. Todo el chat es de solo consulta. Falta el visto bueno del
-  dueño; después, el plan de implementación. Antes del primer SQL hay que hacer un volcado nuevo de
-  la base: el último es del 2026-12-05 y los SQL del 2026-12-07 son posteriores.
+- **Módulos 20, 21 y 22 (aprobados por el dueño el 2026-12-10), construidos y sin instalar:**
+  «Vendido y stock» y «Qué pedir» (20), corregir una venta (21) y Gani 🐘, el asistente del POS, más
+  ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Código en `master`. SQL
+  probado en local, sin aplicar en producción. Pasos abajo.
+
+## Pendiente de los módulos 20, 21 y 22
+
+1. **Volcado nuevo de la base** (`respaldo-pos.ps1`, en su propia ventana de PowerShell 7). El
+   último es del 2026-12-05 y los SQL del 2026-12-07 son posteriores.
+2. **OpenAI** (lo hace Luis, con la cuenta del dueño en platform.openai.com): un proyecto con saldo
+   prepagado y un límite mensual, y una clave para desarrollo y otra para el servidor del POS. Cada
+   una va como `OPENAI_API_KEY` en el `.env.local` de su sitio y en 1Password; nunca en el chat ni
+   en Git. Sin la clave, el botón 🐘 no aparece.
+3. **SQL**, con las tiendas cerradas, en este orden: `db/asistente_01_ventas.sql`,
+   `db/asistente_02_uso.sql` y `db/ventas_correccion_01.sql`. Anotar cada verificación en la tabla
+   de migraciones.
+4. **Desplegar** (con aprobación, en un momento de poca actividad).
+5. **ChatGPT del dueño:** Configuración → Plugins → «Finanzas Ganesha» → *Refresh tools*.
+6. **Pruebas:**
+   - Dueño, en Productos → Vendido y stock: buscar una línea real; los números tienen que coincidir
+     con lo que se ve en Top Productos del mismo período. Pestaña «Qué pedir» y su Excel.
+   - Dueño, en el Historial: ✎ Corregir una venta real mal anotada (método o referencia), con su
+     motivo; la fila queda «✎ Corregida» y al tocarla se ve el antes y el después.
+   - Gani como dueño: «¿qué se me acaba esta semana?», «¿cuánto les debo a proveedores?».
+   - Gani como cajera: precio y stock de un producto, puntos de una cédula; «¿cuánto se vendió
+     este mes?» tiene que responder que eso solo lo ve el dueño, aunque insista.
+   - ChatGPT del dueño: «¿qué bolígrafo se vende más?» y «¿qué se me acaba en Juguetes?».
+   - A los pocos días: el gasto en el panel de OpenAI y las filas de `assistant_usage`.
 
 ## Pendiente de los módulos 18 y 19
 
@@ -91,7 +112,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 | Servicio | Estado | Comprobado el |
 |---|---|---|
 | WhatsApp tras la venta (n8n y Meta) | Los dos flujos publicados. Última ejecución guardada: 2026-11-24, correcta. Solo se dispara con clientes que dieron su consentimiento, así que días sin ejecuciones pueden ser normales | 2026-12-06 |
-| Conector de Finanzas (ChatGPT y Claude) | Sin comprobar | — |
+| Conector de Finanzas (ChatGPT y Claude) | En uso en ChatGPT como plugin (MCP en `/api/mcp`, inicio de sesión OAuth del dueño), conectado desde el 2026-09-23. No depende de los GPT personalizados que OpenAI retira el 2026-12-11. Respondió una consulta de solo lectura (tasa BCV) | 2026-12-10 |
 
 ## Cómo se mantiene este archivo
 
@@ -103,6 +124,16 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-10, asistente, «Vendido y stock» y corrección de ventas (módulos 20, 21 y 22).** El
+  dueño pidió saber cuánto se vende de cada producto para pedir a tiempo, preguntárselo a su
+  ChatGPT, tener un chat con permisos para sus empleados y poder corregir ventas mal anotadas.
+  Antes se comprobó su ChatGPT: el plugin «Finanzas Ganesha» está conectado a `/api/mcp` desde el
+  2026-09-23 y respondió una consulta de solo lectura, así que no le afecta el retiro de los GPT
+  personalizados del 2026-12-11. Decisiones: toda la IA con OpenAI (el chat del POS con la API y
+  la cuenta del dueño, modelo `gpt-6-luna`); el asistente se llama Gani; la corrección incluye
+  el total. Tres SQL nuevos, probados en un Postgres 17 local (Docker) con el esquema del
+  respaldo del 2026-12-05 y datos inventados, aplicados dos veces sin errores. Sin aplicar ni
+  desplegar todavía.
 - **2026-12-07, módulos 18 y 19 en producción; limpieza del repo.** Se aplicaron los dos SQL (las
   verificaciones, en la tabla de migraciones) y se desplegó `f106f7e` desde este equipo por SSH
   (la clave está en el agente de 1Password), con el script del servidor: primero `--comprobar`,

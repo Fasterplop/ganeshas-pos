@@ -9,14 +9,17 @@
 // login del dueño (/oauth/authorize). Ver src/lib/finanzas/oauth y
 // db/finanzas_08_oauth.sql.
 //
-// Las herramientas son las mismas de /api/fin-agent (src/lib/finanzas/agent/
-// tools). Solo enviar_a_bandeja escribe, y solo en la Bandeja.
+// Herramientas: las de Finanzas (las mismas de /api/fin-agent,
+// src/lib/finanzas/agent/tools) y las de ventas y stock del asistente
+// (src/lib/asistente/tools, las mismas que usa Gani en el POS). Solo
+// enviar_a_bandeja escribe, y solo en la Bandeja.
 import { z } from 'zod';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { authenticate } from '@/lib/finanzas/agent/auth';
 import { FIN_TOOLS } from '@/lib/finanzas/agent/tools';
+import { MCP_EXTRA_TOOLS } from '@/lib/asistente/tools';
 import { zodMessage } from '@/lib/finanzas/agent/params';
 import { SERVER_INSTRUCTIONS, SERVER_NAME } from '@/lib/finanzas/agent/instructions';
 import { resourceMetadataUrl, SCOPE } from '@/lib/finanzas/oauth/config';
@@ -24,8 +27,11 @@ import type { AgentContext } from '@/lib/finanzas/agent/tool';
 
 const SECURITY = [{ type: 'oauth2', scopes: [SCOPE] }];
 
+// Finanzas primero (como siempre) y después ventas y stock.
+const MCP_TOOLS = [...FIN_TOOLS, ...MCP_EXTRA_TOOLS];
+
 // Descriptores de las herramientas: se calculan una vez por proceso.
-const TOOL_DESCRIPTORS = FIN_TOOLS.map((t) => {
+const TOOL_DESCRIPTORS = MCP_TOOLS.map((t) => {
   const inputSchema = z.toJSONSchema(t.input, { io: 'input' }) as Record<string, unknown>;
   delete inputSchema.$schema;
   return {
@@ -38,7 +44,7 @@ const TOOL_DESCRIPTORS = FIN_TOOLS.map((t) => {
       readOnlyHint: t.readOnly,
       destructiveHint: false, // nada borra ni pisa: lo que se escribe queda pendiente
       idempotentHint: t.readOnly,
-      openWorldHint: false, // solo las finanzas de este negocio
+      openWorldHint: false, // solo los datos de este negocio
     },
     // ChatGPT lee `securitySchemes` arriba; algunos clientes solo _meta.
     securitySchemes: SECURITY,
@@ -55,7 +61,7 @@ function buildServer(ctx: AgentContext) {
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DESCRIPTORS }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const tool = FIN_TOOLS.find((t) => t.name === request.params.name);
+    const tool = MCP_TOOLS.find((t) => t.name === request.params.name);
     if (!tool) {
       return { isError: true, content: [{ type: 'text' as const, text: `Herramienta desconocida: ${request.params.name}` }] };
     }

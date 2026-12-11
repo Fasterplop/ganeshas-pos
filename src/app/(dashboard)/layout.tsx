@@ -5,6 +5,9 @@ import TopBarMenu from '@/components/TopBarMenu'; // <-- Importamos el menú
 import BcvModal from '@/components/BcvModal';
 import StoreGuard from '@/components/StoreGuard'; // <-- Importamos el nuevo Guard
 import PhoneModeGuard from '@/components/PhoneModeGuard';
+import AsistenteChat from '@/components/AsistenteChat';
+import { isAppRole } from '@/lib/roles';
+import { openaiConfigured } from '@/lib/asistente/openai';
 
 export default async function DashboardLayout({
   children,
@@ -97,6 +100,12 @@ export default async function DashboardLayout({
           {children}
         </main>
       </StoreGuard>
+
+      {/* Gani 🐘, el asistente (módulo 22). Qué responde lo decide /api/asistente según el rol.
+          Sin la clave de OpenAI en el servidor, no aparece. */}
+      {isAppRole(profile.role) && openaiConfigured() && (
+        <AsistenteChat role={profile.role} nombre={profile.full_name?.split(' ')[0] ?? null} />
+      )}
     </div>
   );
 }
