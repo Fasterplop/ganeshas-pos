@@ -8,11 +8,13 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-10)
 
-- **Producción:** `pos.ganeshastores.com`, commit `8f8c9d4`, desplegado el 2026-12-07 a las 20:57
-  con `/root/bin/desplegar-ganeshas-pos.sh`. Ese día hubo dos despliegues: `f106f7e` a las 20:30
-  (módulos 18 y 19; antes estaba `ceb91e8`) y la limpieza del repo a las 20:57.
+- **Producción:** `pos.ganeshastores.com`, commit `5810e41` (módulos 20, 21 y 22), desplegado el
+  2026-12-10 a las 22:31, hora de Caracas, con `/root/bin/desplegar-ganeshas-pos.sh`; antes estaba
+  `8f8c9d4` (2026-12-07). Comprobado desde fuera: `/login` 200, `/api/asistente` sin sesión 401
+  (la clave de OpenAI está cargada; sin ella sería 503), `/api/mcp` sin token 401 y `/vendido` sin
+  sesión redirige a `/login`.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
-- **Último respaldo de la base:** 2026-12-10 21:16, completo (esquema y datos: 39 tablas, 32.955
+- **Último respaldo de la base:** 2026-12-10 22:16 (hora de Caracas), completo (esquema y datos: 39 tablas, 32.955
   filas), antes de los SQL de los módulos 20 a 22. Carpeta `20261210-2116`. El anterior, del
   2026-12-05, tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
   respaldo automático diario del equipo solo cifra y copia a OneDrive los volcados que ya existen,
@@ -37,7 +39,7 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente de los módulos 20, 21 y 22
 
-1. **Volcado nuevo de la base: hecho el 2026-12-10 a las 21:16.** Los tres SQL se volvieron a probar
+1. **Volcado nuevo de la base: hecho el 2026-12-10 a las 22:16.** Los tres SQL se volvieron a probar
    en local sobre ese esquema, sin diferencias.
 2. **OpenAI: hecho el 2026-12-10.** En la cuenta del dueño en platform.openai.com: saldo prepagado
    con recarga automática, límite de la organización de 10 USD al mes **aplicado** (al llegar, las
@@ -47,7 +49,7 @@ propuestas ni identificadores de servicios.
    `OPENAI_API_KEY` (copia previa en `.env.local.antes-openai`); se carga en el próximo despliegue.
    Nunca en el chat ni en Git. Sin la clave, el botón 🐘 no aparece.
 3. **SQL: aplicados el 2026-12-10** (los tres, con su verificación en la tabla de migraciones).
-4. **Desplegar** (con aprobación, en un momento de poca actividad).
+4. **Desplegado el 2026-12-10 a las 22:31** (`5810e41`, aprobado por Luis, con las tiendas cerradas).
 5. **ChatGPT del dueño:** Configuración → Plugins → «Finanzas Ganesha» → *Refresh tools*.
 6. **Pruebas:**
    - Dueño, en Productos → Vendido y stock: buscar una línea real; los números tienen que coincidir
