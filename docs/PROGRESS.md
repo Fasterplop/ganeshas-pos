@@ -12,12 +12,12 @@ propuestas ni identificadores de servicios.
   con `/root/bin/desplegar-ganeshas-pos.sh`. Ese día hubo dos despliegues: `f106f7e` a las 20:30
   (módulos 18 y 19; antes estaba `ceb91e8`) y la limpieza del repo a las 20:57.
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
-- **Último respaldo de la base:** 2026-12-05, completo (esquema y datos), con una restauración
-  ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el respaldo automático diario del equipo
-  solo cifra y copia a OneDrive los volcados que ya existen, no vuelca la base. Los SQL del
-  2026-12-07 se aplicaron sin un volcado nuevo. Decidido ese día: el siguiente volcado se hace antes
-  del próximo cambio en la base, si no se hizo antes. `respaldo-pos.ps1` se lanza en una ventana
-  propia de PowerShell 7 (pide datos ocultos), no desde la sesión de Claude.
+- **Último respaldo de la base:** 2026-12-10 21:16, completo (esquema y datos: 39 tablas, 32.955
+  filas), antes de los SQL de los módulos 20 a 22. Carpeta `20261210-2116`. El anterior, del
+  2026-12-05, tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
+  respaldo automático diario del equipo solo cifra y copia a OneDrive los volcados que ya existen,
+  no vuelca la base. `respaldo-pos.ps1` se lanza en una ventana propia de PowerShell 7 (pide datos
+  ocultos), no desde la sesión de Claude.
 - **Auth de Supabase:** registro público de cuentas desactivado (2026-12-07). Las cuentas se crean
   solo desde Usuarios, con la API de administrador.
 - **Repositorio:** sigue público por decisión del 2026-12-07. El `.gitignore` excluye volcados,
@@ -33,19 +33,20 @@ propuestas ni identificadores de servicios.
 - **Módulos 20, 21 y 22 (aprobados por el dueño el 2026-12-10), construidos y sin instalar:**
   «Vendido y stock» y «Qué pedir» (20), corregir una venta (21) y Gani 🐘, el asistente del POS, más
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Código en `master`. SQL
-  probado en local, sin aplicar en producción. Pasos abajo.
+  aplicado el 2026-12-10; falta desplegar el front. Pasos abajo.
 
 ## Pendiente de los módulos 20, 21 y 22
 
-1. **Volcado nuevo de la base** (`respaldo-pos.ps1`, en su propia ventana de PowerShell 7). El
-   último es del 2026-12-05 y los SQL del 2026-12-07 son posteriores.
-2. **OpenAI** (lo hace Luis, con la cuenta del dueño en platform.openai.com): un proyecto con saldo
-   prepagado y un límite mensual, y una clave para desarrollo y otra para el servidor del POS. Cada
-   una va como `OPENAI_API_KEY` en el `.env.local` de su sitio y en 1Password; nunca en el chat ni
-   en Git. Sin la clave, el botón 🐘 no aparece.
-3. **SQL**, con las tiendas cerradas, en este orden: `db/asistente_01_ventas.sql`,
-   `db/asistente_02_uso.sql` y `db/ventas_correccion_01.sql`. Anotar cada verificación en la tabla
-   de migraciones.
+1. **Volcado nuevo de la base: hecho el 2026-12-10 a las 21:16.** Los tres SQL se volvieron a probar
+   en local sobre ese esquema, sin diferencias.
+2. **OpenAI: hecho el 2026-12-10.** En la cuenta del dueño en platform.openai.com: saldo prepagado
+   con recarga automática, límite de la organización de 10 USD al mes **aplicado** (al llegar, las
+   peticiones fallan con 429 y Gani lo dice), avisos al 80 % y al 100 %, y proyecto «GaneshaStores
+   POS». Dos claves de *service account* en ese proyecto: `pos-desarrollo` (con su propio tope) y
+   `pos-servidor`, en 1Password. La del servidor está en `/root/ganeshas-pos/.env.local` como
+   `OPENAI_API_KEY` (copia previa en `.env.local.antes-openai`); se carga en el próximo despliegue.
+   Nunca en el chat ni en Git. Sin la clave, el botón 🐘 no aparece.
+3. **SQL: aplicados el 2026-12-10** (los tres, con su verificación en la tabla de migraciones).
 4. **Desplegar** (con aprobación, en un momento de poca actividad).
 5. **ChatGPT del dueño:** Configuración → Plugins → «Finanzas Ganesha» → *Refresh tools*.
 6. **Pruebas:**
@@ -88,6 +89,9 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/asistente_01_ventas.sql` | 2026-12-10 | Verificación: `ventas_por_producto`, `que_pedir`, `sin_ventas`, `resumen_ventas` y `cerradas_para_anon` en true |
+| `db/asistente_02_uso.sql` | 2026-12-10 | Verificación: `tabla`, `rls` y `cajero_no_escribe` en true, `politicas` 1 |
+| `db/ventas_correccion_01.sql` | 2026-12-10 | Verificación: `tabla`, `rls`, `funcion`, `cerrada_para_anon` y `cajero_no_escribe` en true, `politicas` 1 |
 | `db/precios_bajar_01.sql` | 2026-12-07 | Verificación: `columna` 1, `con_bajar_precios` 0, `check_price_changes` = `CHECK ((new_price <> old_price))`, las otras cinco en true |
 | `db/codigos_01_sin_repetir.sql` | 2026-12-07 | Verificación: `compara_prefijos` y `cerrada_para_la_api` en true |
 | `db/fiado_01_enum.sql`, `db/fiado_02_schema.sql` | Antes del 2026-12-05 | Existen `fiado_payments` y sus funciones |
