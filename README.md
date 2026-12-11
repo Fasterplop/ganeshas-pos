@@ -321,7 +321,7 @@ Pedido del dueño del 2026-12-10: si la cajera anota mal un dato, corregirlo en 
 ### 22. Gani 🐘: el asistente del POS, y ventas en el ChatGPT del dueño
 Pedido del dueño del 2026-12-10: preguntarle al sistema con sus palabras, desde su ChatGPT y desde el POS, y que sus empleados también puedan hacerlo **sin ver Finanzas ni reportes**. Toda la IA va con OpenAI. El dueño eligió el nombre: **Gani**, el elefantito de la tienda («un elefante nunca olvida»).
 * **Dos puertas, las mismas herramientas** (`src/lib/asistente/tools`):
-  - **Gani**, dentro del POS: botón 🐘 abajo a la derecha en todas las pantallas (`AsistenteChat`). Llama a `/api/asistente`, que usa la API de OpenAI con la cuenta del dueño (`OPENAI_API_KEY`, solo en el servidor; modelo en `OPENAI_MODEL`, por defecto `gpt-6-luna`, el más económico que admite funciones).
+  - **Gani**, dentro del POS (`AsistenteChat`): en la computadora, botón 🐘 abajo a la derecha en todas las pantallas; en el teléfono, «🐘 Gani» al final del menú de arriba (`TopBarMenu`), para no tapar la pantalla. Llama a `/api/asistente`, que usa la API de OpenAI con la cuenta del dueño (`OPENAI_API_KEY`, solo en el servidor; modelo en `OPENAI_MODEL`, por defecto `gpt-6-luna`, el más económico que admite funciones).
   - **El ChatGPT del dueño**: el plugin que ya estaba conectado a Finanzas (`/api/mcp`, módulo 10) suma las herramientas de ventas y stock. Las instrucciones del servidor dicen cuándo usar cada una.
 * **Quién ve qué en Gani.** El servidor arma la lista de herramientas según el rol **del perfil en la base**, nunca según lo que diga el modelo o el navegador:
 

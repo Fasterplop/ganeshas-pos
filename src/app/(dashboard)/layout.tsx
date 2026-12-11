@@ -80,6 +80,7 @@ export default async function DashboardLayout({
         stores={stores}
         phoneSimple={phoneSimple}
         canFiar={canFiar}
+        ganiEnabled={isAppRole(profile.role) && openaiConfigured()}
       />
 
       <PhoneModeGuard enabled={phoneSimple} />
