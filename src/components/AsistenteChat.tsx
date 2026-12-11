@@ -107,7 +107,7 @@ export default function AsistenteChat({ role, nombre }: { role: AppRole; nombre?
 
       {open && (
         <div
-          className="fixed z-50 inset-x-2 bottom-2 top-16 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:h-[560px] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          className="fixed z-50 inset-x-2 bottom-2 top-16 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:h-[560px] flex flex-col rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
           role="dialog"
           aria-label={`${GANI_NAME}, el asistente`}
         >
@@ -199,7 +199,7 @@ export default function AsistenteChat({ role, nombre }: { role: AppRole; nombre?
               }}
               rows={1}
               placeholder={`Pregúntale a ${GANI_NAME}…`}
-              className="max-h-28 min-h-[40px] flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+              className="max-h-28 min-h-[40px] flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-600 focus:outline-none"
               disabled={enviando}
             />
             <button

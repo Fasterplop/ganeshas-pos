@@ -253,7 +253,7 @@ export default function SaleCorrectionModal({
     onSaved();
   }
 
-  const select = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400';
+  const select = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400';
   const label = 'block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1';
 
   return (
@@ -261,7 +261,7 @@ export default function SaleCorrectionModal({
       {loadError && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{loadError}</div>}
       {!sale && !loadError && <div className="py-6 text-center text-slate-400">Cargando…</div>}
       {sale && (
-        <div className="space-y-5">
+        <div className="space-y-5 text-slate-700">
           <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
             {formatDateTime(sale.created_at)} · Total {money(sale.total_amount)} · {METHOD_LABEL[sale.payment_method] ?? sale.payment_method}
             {sale.payment_method_2 ? ` + ${METHOD_LABEL[sale.payment_method_2] ?? sale.payment_method_2}` : ''}

@@ -85,7 +85,8 @@ function rpcError(error: { code?: string; message?: string }): string {
 function AcabaPill({ dias }: { dias: number | null }) {
   if (dias == null) return <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">sin ventas</span>;
   const d = Math.max(0, Math.floor(Number(dias)));
-  const label = d > 90 ? 'más de 3 meses' : d === 1 ? '1 día' : `${d} días`;
+  // 0 = ya no queda (o el stock está en negativo): «agotado», no «0 días».
+  const label = d === 0 ? 'agotado' : d > 90 ? 'más de 3 meses' : d === 1 ? '1 día' : `${d} días`;
   const cls = d <= 15
     ? 'border-red-200 bg-red-50 text-red-700'
     : d <= 30
@@ -284,7 +285,7 @@ export default function VendidoPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl pb-24">
+    <div className="mx-auto max-w-5xl pb-24 text-slate-700">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-800">Vendido y stock</h1>
@@ -311,7 +312,7 @@ export default function VendidoPage() {
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               placeholder="Busca un producto o una línea: «bolígrafo pro», un código…"
-              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none sm:min-w-[260px]"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-600 focus:outline-none sm:min-w-[260px]"
             />
             <div className="flex flex-wrap items-center gap-2">
               {([7, 30, 90] as const).map((d) => (
@@ -321,9 +322,9 @@ export default function VendidoPage() {
             </div>
             {periodo === 'fechas' && (
               <div className="flex items-center gap-2 text-sm text-slate-600">
-                <input type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1" />
+                <input type="date" value={desde} max={hasta} onChange={(e) => setDesde(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-800" />
                 <span>a</span>
-                <input type="date" value={hasta} min={desde} max={hoy} onChange={(e) => setHasta(e.target.value)} className="rounded-lg border border-slate-300 px-2 py-1" />
+                <input type="date" value={hasta} min={desde} max={hoy} onChange={(e) => setHasta(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-slate-800" />
               </div>
             )}
             <label className="flex items-center gap-2 text-sm text-slate-600">
