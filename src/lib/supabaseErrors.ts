@@ -19,6 +19,22 @@ export function isMissingColumnError(
   return looksLikeMissingColumn && msg.includes(column.toLowerCase());
 }
 
+// Detección de "la función (RPC) todavía no existe en la base de datos".
+//
+// PostgREST responde code 'PGRST202': "Could not find the function
+// public.X(...) in the schema cache". Directo en SQL: '42883'.
+export function isMissingFunctionError(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    (msg.includes('could not find the function') && msg.includes('schema cache'))
+  );
+}
+
 // Detección de "la tabla o la vista todavía no existe en la base de datos".
 //
 // Mismo motivo que arriba: el front puede desplegarse antes que el SQL. Sin

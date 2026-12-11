@@ -25,6 +25,7 @@ import {
   isMissingInitialMethodColumn,
 } from '@/lib/cashea';
 import ExchangeModal from '@/components/ExchangeModal';
+import SaleCorrectionModal from '@/components/SaleCorrectionModal';
 import { EXCHANGE_NO_DIFF_METHOD, exchangeCounts, isExchange, isMissingExchangeColumn, manualDiscountOf } from '@/lib/exchange';
 import { FIADO_CHANGED_EVENT } from '@/lib/fiado';
 
@@ -328,6 +329,10 @@ export default function DashboardPage() {
   const [refSale, setRefSale] = useState<RefSale | null>(null);
   // Abonado de cada venta fiada visible en el historial (id de sales -> $).
   const [fiadoPaidBySale, setFiadoPaidBySale] = useState<Record<string, number>>({});
+  // Corregir una venta (módulo 21, solo el dueño): la que está abierta en el
+  // modal y cuántas correcciones tiene cada venta visible.
+  const [correctSaleId, setCorrectSaleId] = useState<string | null>(null);
+  const [correctionsBySale, setCorrectionsBySale] = useState<Record<string, number>>({});
   // Se incrementa tras registrar un cambio para recargar métricas, gráfico e historial.
   const [refreshKey, setRefreshKey] = useState(0);
   // Un abono registrado o borrado (Cuentas por cobrar) recarga lo mismo.
@@ -695,6 +700,22 @@ export default function DashboardPage() {
         }
       }
       setFiadoPaidBySale(paidBySale);
+
+      // Ventas corregidas (db/ventas_correccion_01.sql). La RLS solo se las da
+      // al dueño; sin el SQL, simplemente no hay marcas.
+      const corrections: Record<string, number> = {};
+      for (const ids of chunks(rows.map((s) => s.id as string), IN_CHUNK)) {
+        const { data: corr, error: corrError } = await supabase
+          .from('sale_corrections')
+          .select('sale_id')
+          .in('sale_id', ids);
+        if (corrError) break;
+        for (const c of corr ?? []) {
+          const key = c.sale_id as string;
+          corrections[key] = (corrections[key] || 0) + 1;
+        }
+      }
+      setCorrectionsBySale(corrections);
 
       setSalesHistory(rows);
       setLoadingHistory(false);
@@ -1412,6 +1433,13 @@ export default function DashboardPage() {
                     💳 Recargo Punto de Venta: +${Number(sale.punto_de_venta_surcharge_usd).toFixed(2)}
                   </p>
                 )}
+                {(correctionsBySale[sale.id] ?? 0) > 0 && (
+                  <p className={`${small} text-indigo-600 font-semibold mt-0.5`}>
+                    <button type="button" onClick={() => setCorrectSaleId(sale.id)} className="hover:underline" title="Ver qué se corrigió">
+                      ✎ Corregida{correctionsBySale[sale.id] > 1 ? ` (${correctionsBySale[sale.id]})` : ''}
+                    </button>
+                  </p>
+                )}
                 {casheaInitialOf(sale) > 0 && (
                   <p className={`${small} text-amber-600 font-semibold mt-0.5`}>
                     🏪 Inicial Cashea: ${casheaInitialOf(sale).toFixed(2)} · Cashea: ${Math.max(0, casheaLeg(sale) - casheaInitialOf(sale)).toFixed(2)}
@@ -1426,6 +1454,17 @@ export default function DashboardPage() {
                 >
                   🔁 Cambiar
                 </button>
+
+                {/* Corregir un dato mal anotado (solo owner, módulo 21) */}
+                {role === 'owner' && (
+                  <button
+                    type="button"
+                    onClick={() => setCorrectSaleId(sale.id)}
+                    className={`${chip} text-indigo-600 hover:text-indigo-800 mt-2 font-semibold${big ? ' ml-4' : ' ml-2'}`}
+                  >
+                    ✎ Corregir
+                  </button>
+                )}
 
                 {/* Botón de anular venta / cambio (solo owner) */}
                 {role === 'owner' && (
@@ -1723,6 +1762,14 @@ export default function DashboardPage() {
         onClose={() => setExchangeSaleId(null)}
         initialSaleId={exchangeSaleId}
         onDone={() => setRefreshKey(k => k + 1)}
+      />
+
+      {/* --- CORREGIR UNA VENTA (solo el dueño, módulo 21) --- */}
+      <SaleCorrectionModal
+        key={correctSaleId ?? 'cerrado'}
+        saleId={correctSaleId}
+        onClose={() => setCorrectSaleId(null)}
+        onSaved={() => { setCorrectSaleId(null); setRefreshKey(k => k + 1); }}
       />
 
       {/* --- REFERENCIA DE PAGO COMPLETA --- */}
