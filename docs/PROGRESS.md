@@ -8,8 +8,9 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-10)
 
-- **Producción:** `pos.ganeshastores.com`, commit `5810e41` (módulos 20, 21 y 22), desplegado el
-  2026-12-10 a las 22:31, hora de Caracas, con `/root/bin/desplegar-ganeshas-pos.sh`; antes estaba
+- **Producción:** `pos.ganeshastores.com`, commit `75ede87`, desplegado el 2026-12-10 a las 22:46
+  (hora de Caracas) con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21 y 22 entraron a las
+  22:31 con `5810e41`, con `/root/bin/desplegar-ganeshas-pos.sh`; antes estaba
   `8f8c9d4` (2026-12-07). Comprobado desde fuera: `/login` 200, `/api/asistente` sin sesión 401
   (la clave de OpenAI está cargada; sin ella sería 503), `/api/mcp` sin token 401 y `/vendido` sin
   sesión redirige a `/login`.
@@ -35,8 +36,8 @@ propuestas ni identificadores de servicios.
 - **Módulos 20, 21 y 22 (aprobados por el dueño el 2026-12-10), en producción desde ese día:**
   «Vendido y stock» y «Qué pedir» (20), corregir una venta (21) y Gani 🐘, el asistente del POS, más
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
-  una cuenta de dueño. **En `master` sin desplegar: `0d81533`** (textos legibles en modo oscuro y
-  «agotado» en vez de «0 días»). Pendientes, abajo.
+  una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
+  abajo.
 
 ## Pendiente de los módulos 20, 21 y 22
 
@@ -58,14 +59,15 @@ propuestas ni identificadores de servicios.
    línea y «Qué pedir») y Gani (ventas del mes y una pregunta de Finanzas). En modo oscuro, algunas
    celdas y campos se veían casi en blanco: corregido en `0d81533`.
 7. **Pendiente:**
-   - Desplegar `0d81533` (con aprobación).
    - Gani como cajera, en vivo: precio, stock y puntos sí; «¿cuánto se vendió este mes?» tiene que
      responder que eso solo lo ve el dueño, aunque insista. Hace falta una sesión de cajera abierta.
    - El dueño: ✎ Corregir una venta real mal anotada, con su motivo (la fila queda «✎ Corregida» y
      al tocarla se ve el antes y el después), y contarle a su equipo que Gani existe.
    - Inventario: «Vendido y stock» muestra al menos un producto con stock negativo (se vendió más
      de lo registrado). No es un error de lo nuevo: hay que corregir el conteo en Inventario.
-   - A los pocos días: el gasto en el panel de OpenAI y las filas de `assistant_usage`.
+   - A los pocos días: el gasto en el panel de OpenAI y las filas de `assistant_usage`. Primera
+     medida (2026-12-10): las 2 preguntas de prueba a Gani fueron 4 peticiones y 13.518 tokens, con
+     56 % leído de caché: alrededor de una décima de centavo de dólar.
 
 ## Pendiente de los módulos 18 y 19
 
