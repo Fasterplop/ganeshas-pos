@@ -32,10 +32,11 @@ propuestas ni identificadores de servicios.
 - **Equipo de desarrollo:** entorno rehecho el 2026-12-06 en un equipo nuevo (ver Registro).
 - **Módulos 18 (subir y bajar precios) y 19 (códigos sin repetir):** SQL aplicado y desplegado el
   2026-12-07. Faltan las pruebas en la tienda y el diagnóstico de códigos (abajo).
-- **Módulos 20, 21 y 22 (aprobados por el dueño el 2026-12-10), construidos y sin instalar:**
+- **Módulos 20, 21 y 22 (aprobados por el dueño el 2026-12-10), en producción desde ese día:**
   «Vendido y stock» y «Qué pedir» (20), corregir una venta (21) y Gani 🐘, el asistente del POS, más
-  ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Código en `master`. SQL
-  aplicado el 2026-12-10; falta desplegar el front. Pasos abajo.
+  ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
+  una cuenta de dueño. **En `master` sin desplegar: `0d81533`** (textos legibles en modo oscuro y
+  «agotado» en vez de «0 días»). Pendientes, abajo.
 
 ## Pendiente de los módulos 20, 21 y 22
 
@@ -50,16 +51,20 @@ propuestas ni identificadores de servicios.
    Nunca en el chat ni en Git. Sin la clave, el botón 🐘 no aparece.
 3. **SQL: aplicados el 2026-12-10** (los tres, con su verificación en la tabla de migraciones).
 4. **Desplegado el 2026-12-10 a las 22:31** (`5810e41`, aprobado por Luis, con las tiendas cerradas).
-5. **ChatGPT del dueño:** Configuración → Plugins → «Finanzas Ganesha» → *Refresh tools*.
-6. **Pruebas:**
-   - Dueño, en Productos → Vendido y stock: buscar una línea real; los números tienen que coincidir
-     con lo que se ve en Top Productos del mismo período. Pestaña «Qué pedir» y su Excel.
-   - Dueño, en el Historial: ✎ Corregir una venta real mal anotada (método o referencia), con su
-     motivo; la fila queda «✎ Corregida» y al tocarla se ve el antes y el después.
-   - Gani como dueño: «¿qué se me acaba esta semana?», «¿cuánto les debo a proveedores?».
-   - Gani como cajera: precio y stock de un producto, puntos de una cédula; «¿cuánto se vendió
-     este mes?» tiene que responder que eso solo lo ve el dueño, aunque insista.
-   - ChatGPT del dueño: «¿qué bolígrafo se vende más?» y «¿qué se me acaba en Juguetes?».
+5. **ChatGPT del dueño: herramientas refrescadas el 2026-12-10** (Plugins → «Finanzas Ganesha» →
+   *Refresh tools*). Respondió «qué se acaba en Juguetes» y «lo más vendido» con datos reales y sin
+   tocar la Bandeja; los números coinciden con «Vendido y stock».
+6. **Pruebas hechas el 2026-12-10, con una cuenta de dueño:** «Vendido y stock» (búsqueda de una
+   línea y «Qué pedir») y Gani (ventas del mes y una pregunta de Finanzas). En modo oscuro, algunas
+   celdas y campos se veían casi en blanco: corregido en `0d81533`.
+7. **Pendiente:**
+   - Desplegar `0d81533` (con aprobación).
+   - Gani como cajera, en vivo: precio, stock y puntos sí; «¿cuánto se vendió este mes?» tiene que
+     responder que eso solo lo ve el dueño, aunque insista. Hace falta una sesión de cajera abierta.
+   - El dueño: ✎ Corregir una venta real mal anotada, con su motivo (la fila queda «✎ Corregida» y
+     al tocarla se ve el antes y el después), y contarle a su equipo que Gani existe.
+   - Inventario: «Vendido y stock» muestra al menos un producto con stock negativo (se vendió más
+     de lo registrado). No es un error de lo nuevo: hay que corregir el conteo en Inventario.
    - A los pocos días: el gasto en el panel de OpenAI y las filas de `assistant_usage`.
 
 ## Pendiente de los módulos 18 y 19
@@ -118,7 +123,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 | Servicio | Estado | Comprobado el |
 |---|---|---|
 | WhatsApp tras la venta (n8n y Meta) | Los dos flujos publicados. Última ejecución guardada: 2026-11-24, correcta. Solo se dispara con clientes que dieron su consentimiento, así que días sin ejecuciones pueden ser normales | 2026-12-06 |
-| Conector de Finanzas (ChatGPT y Claude) | En uso en ChatGPT como plugin (MCP en `/api/mcp`, inicio de sesión OAuth del dueño), conectado desde el 2026-09-23. No depende de los GPT personalizados que OpenAI retira el 2026-12-11. Respondió una consulta de solo lectura (tasa BCV) | 2026-12-10 |
+| Conector de Finanzas (ChatGPT y Claude) | En uso en ChatGPT como plugin (MCP en `/api/mcp`, inicio de sesión OAuth del dueño), conectado desde el 2026-09-23. No depende de los GPT personalizados que OpenAI retira el 2026-12-11. Respondió una consulta de solo lectura (tasa BCV). Herramientas de ventas y stock cargadas (*Refresh tools*) y probadas | 2026-12-10 |
 
 ## Cómo se mantiene este archivo
 
