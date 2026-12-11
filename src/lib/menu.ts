@@ -21,6 +21,7 @@ import {
   ShoppingCart,
   Sparkles,
   Tag,
+  TrendingUp,
   Truck,
   UserCog,
   Users,
@@ -48,6 +49,8 @@ export const MENU_ITEMS: MenuItem[] = [
   { name: 'Consultar precio', path: '/consultar-precio', roles: ['owner', 'cashier', 'vendedor', 'consulta'], icon: ScanSearch },
   { name: 'Etiquetas', path: '/labels', roles: ['owner', 'cashier'], icon: Tag },
   { name: 'Ofertas', path: '/ofertas', roles: ['owner'], icon: BadgePercent },
+  // Cuánto se vende de cada producto y qué pedir (módulo 20).
+  { name: 'Vendido y stock', path: '/vendido', roles: ['owner'], icon: TrendingUp },
   { name: 'Finanzas', path: '/finanzas', roles: ['owner'], icon: Wallet },
   { name: 'Usuarios', path: '/users', roles: ['owner'], icon: UserCog },
 ];
@@ -58,7 +61,7 @@ export const MENU_TOP_PATHS = ['/dashboard', '/pos', '/inventory'];
 export type MenuGroup = { id: string; name: string; icon: LucideIcon; paths: string[] };
 export const MENU_GROUPS: MenuGroup[] = [
   { id: 'clientes', name: 'Clientes y cobros', icon: Users, paths: ['/customers', '/cuentas-por-cobrar'] },
-  { id: 'productos', name: 'Productos', icon: Box, paths: ['/novedades', '/traslados', '/consultar-precio', '/labels', '/ofertas'] },
+  { id: 'productos', name: 'Productos', icon: Box, paths: ['/novedades', '/vendido', '/traslados', '/consultar-precio', '/labels', '/ofertas'] },
   { id: 'admin', name: 'Administración', icon: Settings, paths: ['/finanzas', '/users'] },
 ];
 
