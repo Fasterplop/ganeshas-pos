@@ -8,8 +8,10 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-10)
 
-- **Producción:** `pos.ganeshastores.com`, commit `75ede87`, desplegado el 2026-12-10 a las 22:46
-  (hora de Caracas) con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21 y 22 entraron a las
+- **Producción:** `pos.ganeshastores.com`, commit `7fb606d`, desplegado el 2026-12-11 hacia las
+  11:57 (hora de Caracas, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es escalonada):
+  en el teléfono, Gani pasa al final del menú en vez del botón flotante. Antes: `75ede87` (2026-12-10,
+  22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21 y 22 entraron a las
   22:31 con `5810e41`, con `/root/bin/desplegar-ganeshas-pos.sh`; antes estaba
   `8f8c9d4` (2026-12-07). Comprobado desde fuera: `/login` 200, `/api/asistente` sin sesión 401
   (la clave de OpenAI está cargada; sin ella sería 503), `/api/mcp` sin token 401 y `/vendido` sin
