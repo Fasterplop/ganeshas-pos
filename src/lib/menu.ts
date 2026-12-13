@@ -16,6 +16,7 @@ import {
   Contact,
   HandCoins,
   Package,
+  ScanBarcode,
   ScanSearch,
   Settings,
   ShoppingCart,
@@ -41,6 +42,9 @@ export const MENU_ITEMS: MenuItem[] = [
   { name: 'Reportes', path: '/dashboard', roles: ['owner', 'cashier'], icon: ChartNoAxesColumn },
   { name: 'Novedades', path: '/novedades', roles: ['owner'], icon: Sparkles },
   { name: 'Registro de Ventas', path: '/pos', roles: ['owner', 'cashier', 'vendedor'], icon: ShoppingCart },
+  // Ventas de un producto, para los cambios (módulo 23). Cajeros y vendedores,
+  // solo con el permiso que el dueño enciende en Usuarios (canBuscarVenta).
+  { name: 'Buscar venta', path: '/buscar-venta', roles: ['owner', 'cashier', 'vendedor'], icon: ScanBarcode },
   // Solo con el permiso de fiar (canFiar), el mismo que enciende «Fiado» en la caja.
   { name: 'Cuentas por cobrar', path: '/cuentas-por-cobrar', roles: ['owner', 'cashier', 'vendedor'], icon: HandCoins },
   { name: 'Inventario', path: '/inventory', roles: ['owner', 'cashier'], icon: Package },
@@ -56,7 +60,7 @@ export const MENU_ITEMS: MenuItem[] = [
 ];
 
 // Menú compacto del dueño: lo de arriba, suelto; lo demás, en grupos.
-export const MENU_TOP_PATHS = ['/dashboard', '/pos', '/inventory'];
+export const MENU_TOP_PATHS = ['/dashboard', '/pos', '/buscar-venta', '/inventory'];
 
 export type MenuGroup = { id: string; name: string; icon: LucideIcon; paths: string[] };
 export const MENU_GROUPS: MenuGroup[] = [
@@ -65,10 +69,15 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: 'admin', name: 'Administración', icon: Settings, paths: ['/finanzas', '/users'] },
 ];
 
+/** Permisos por usuario que encienden ítems del menú (se leen en el layout). */
+export type MenuPerms = { canFiar?: boolean; canBuscarVenta?: boolean };
+
 /** Lo que este usuario puede ver, en el orden de MENU_ITEMS. */
-export function visibleMenu(role: AppRole, canFiar?: boolean): MenuItem[] {
+export function visibleMenu(role: AppRole, perms: MenuPerms = {}): MenuItem[] {
   return MENU_ITEMS.filter(item =>
-    item.roles.includes(role) && (item.path !== '/cuentas-por-cobrar' || !!canFiar));
+    item.roles.includes(role)
+    && (item.path !== '/cuentas-por-cobrar' || !!perms.canFiar)
+    && (item.path !== '/buscar-venta' || !!perms.canBuscarVenta));
 }
 
 /** ¿Esta página es la de este ítem? (también sus subpáginas, p. ej. /finanzas/cajas) */

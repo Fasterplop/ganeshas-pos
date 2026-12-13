@@ -6,7 +6,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createClient } from '@/lib/supabase/client';
-import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPriceLevelAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction } from './actions';
+import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPriceLevelAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction, setCanBuscarVentaAction } from './actions';
+import { rolConPermisoBuscarVenta } from '@/lib/buscarVenta';
 import { StoreIcon } from 'lucide-react'; // Sugerido para el badge de la tienda
 import { ASSIGNABLE_ROLES, ROLE_BADGE, ROLE_BADGE_CLASS, ROLE_HELP, ROLE_LABEL, type AppRole } from '@/lib/roles';
 
@@ -152,6 +153,9 @@ export default function UsersPage() {
   const [fiadoInstalled, setFiadoInstalled] = useState(false);
   const [fiadoPointsInstalled, setFiadoPointsInstalled] = useState(false);
   const [fiadoPointsByStore, setFiadoPointsByStore] = useState<Record<string, boolean>>({});
+  // Buscar venta (db/buscar_venta_01.sql): el permiso por cajero o vendedor.
+  // Sin el SQL la columna no se muestra.
+  const [buscarVentaInstalled, setBuscarVentaInstalled] = useState(false);
 
   const fetchUsers = async () => {
     const result = await getUsersAction();
@@ -160,6 +164,7 @@ export default function UsersPage() {
       setPermsInstalled(!!result.permsInstalled);
       setFiadoInstalled(!!result.fiadoInstalled);
       setLowerInstalled(!!result.lowerInstalled);
+      setBuscarVentaInstalled(!!result.buscarVentaInstalled);
     }
   };
 
@@ -287,7 +292,7 @@ export default function UsersPage() {
   const handleSetPhone = async (userId: string, userName: string, current: boolean, next: boolean) => {
     if (next === current) return;
     const msg = next
-      ? `En el teléfono, ${userName} verá solo Consultar precio y Vender. En la computadora, todo como hoy. ¿Continuar?`
+      ? `En el teléfono, ${userName} verá solo Consultar precio y Vender (y Buscar venta, si tiene ese permiso). En la computadora, todo como hoy. ¿Continuar?`
       : `${userName} verá todo también en el teléfono. ¿Continuar?`;
     if (window.confirm(msg)) {
       const result = await setPhoneSimpleModeAction(userId, next);
@@ -307,6 +312,31 @@ export default function UsersPage() {
       else alert('Error al cambiar el permiso: ' + result.error);
     }
   };
+
+  const handleSetBuscarVenta = async (userId: string, userName: string, current: boolean, next: boolean) => {
+    if (next === current) return;
+    const msg = next
+      ? `${userName} verá «Buscar venta» en el menú: escanea un producto, ve las ventas donde se vendió y hace el cambio desde ahí. ¿Continuar?`
+      : `${userName} ya no verá «Buscar venta». Los cambios desde el historial y la caja siguen igual. ¿Continuar?`;
+    if (window.confirm(msg)) {
+      const result = await setCanBuscarVentaAction(userId, next);
+      if (result.success) await fetchUsers();
+      else alert('Error al cambiar el permiso: ' + result.error);
+    }
+  };
+
+  // Celda de «Buscar venta»: interruptor para cajeros y vendedores; el dueño
+  // siempre la tiene; el rol consulta no.
+  const buscarVentaCell = (user: { id: string; full_name: string; role: string; can_buscar_venta?: boolean }) =>
+    rolConPermisoBuscarVenta(user.role) ? (
+      <TwoWayControl
+        value={!!user.can_buscar_venta}
+        labels={['No', 'Sí']}
+        onChange={(next) => handleSetBuscarVenta(user.id, user.full_name, !!user.can_buscar_venta, next)}
+      />
+    ) : user.role === 'owner'
+      ? <span className="text-xs text-teal-700 font-semibold">Siempre</span>
+      : <span className="text-xs text-slate-400 italic">—</span>;
 
   const handleSetFiadoPoints = async (storeId: string, storeName: string, current: boolean, next: boolean) => {
     if (next === current) return;
@@ -568,6 +598,12 @@ export default function UsersPage() {
                     />
                   </div>
                 )}
+                {rolConPermisoBuscarVenta(user.role) && buscarVentaInstalled && (
+                  <div className={`flex justify-between items-center gap-2 ${user.role === 'cashier' ? '' : 'pt-3 border-t border-slate-100'}`}>
+                    <span className="text-xs font-semibold text-slate-500">Buscar venta</span>
+                    {buscarVentaCell(user)}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -584,6 +620,7 @@ export default function UsersPage() {
                   {permsInstalled && <th className="px-4 py-4 text-center">{lowerInstalled ? 'Precios' : 'Subir precios'}</th>}
                   {permsInstalled && <th className="px-4 py-4 text-center">En el teléfono</th>}
                   {fiadoInstalled && <th className="px-4 py-4 text-center">Fiado y cuentas por cobrar</th>}
+                  {buscarVentaInstalled && <th className="px-4 py-4 text-center">Buscar venta</th>}
                   <th className="px-6 py-4">Estado</th>
                   <th className="px-6 py-4 text-center">Acción</th>
                 </tr>
@@ -648,6 +685,9 @@ export default function UsersPage() {
                           ? <span className="text-xs text-teal-700 font-semibold">Siempre</span>
                           : <span className="text-xs text-slate-400 italic">—</span>}
                       </td>
+                    )}
+                    {buscarVentaInstalled && (
+                      <td className="px-4 py-4 text-center">{buscarVentaCell(user)}</td>
                     )}
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${user.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>

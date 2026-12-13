@@ -10,7 +10,7 @@ import { type AppRole } from '@/lib/roles';
 import { PHONE_SIMPLE_PATHS } from '@/lib/phoneMode';
 import { useNovedadesBadge } from '@/lib/useNovedadesBadge';
 import { useTrasladosBadge } from '@/lib/useTrasladosBadge';
-import { MENU_ITEMS, isMenuActive, visibleMenu, type MenuItem } from '@/lib/menu';
+import { isMenuActive, visibleMenu, type MenuItem } from '@/lib/menu';
 import { useGaniStore } from '@/store/useGaniStore';
 import { GANI_EMOJI, GANI_NAME } from '@/lib/asistente/gani';
 
@@ -24,11 +24,13 @@ interface TopBarMenuProps {
   phoneSimple?: boolean;
   /** Dueño, o con el permiso de fiar (Usuarios): ve «Cuentas por cobrar». */
   canFiar?: boolean;
+  /** Dueño, o con el permiso de Buscar venta (Usuarios): ve «Buscar venta». */
+  canBuscarVenta?: boolean;
   /** Gani está configurado (hay clave de OpenAI): va al final del menú (módulo 22). */
   ganiEnabled?: boolean;
 }
 
-export default function TopBarMenu({ userRole, userName, stores, phoneSimple, canFiar, ganiEnabled }: TopBarMenuProps) {
+export default function TopBarMenu({ userRole, userName, stores, phoneSimple, canFiar, canBuscarVenta, ganiEnabled }: TopBarMenuProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
@@ -45,13 +47,15 @@ export default function TopBarMenu({ userRole, userName, stores, phoneSimple, ca
     router.refresh();
   };
 
-  // En modo teléfono, Consultar precio primero y la caja como «Vender».
+  // En modo teléfono, Consultar precio primero y la caja como «Vender». Sale
+  // de visibleMenu para respetar los permisos (Buscar venta solo con el suyo).
+  const allowed = visibleMenu(userRole, { canFiar, canBuscarVenta });
   const filteredMenu: MenuItem[] = phoneSimple
     ? PHONE_SIMPLE_PATHS
-        .map(path => MENU_ITEMS.find(item => item.path === path))
-        .filter((item): item is MenuItem => !!item && item.roles.includes(userRole))
+        .map(path => allowed.find(item => item.path === path))
+        .filter((item): item is MenuItem => !!item)
         .map(item => (item.path === '/pos' ? { ...item, name: 'Vender' } : item))
-    : visibleMenu(userRole, canFiar);
+    : allowed;
 
   return (
     <header className="md:hidden w-full bg-[#0f5c5c] text-white print:hidden flex flex-col shadow-md shrink-0">

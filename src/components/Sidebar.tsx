@@ -21,9 +21,11 @@ interface SidebarProps {
   stores: Store[]; // <-- Nueva prop para recibir las tiendas
   /** Dueño, o con el permiso de fiar (Usuarios): ve «Cuentas por cobrar». */
   canFiar?: boolean;
+  /** Dueño, o con el permiso de Buscar venta (Usuarios): ve «Buscar venta». */
+  canBuscarVenta?: boolean;
 }
 
-export default function Sidebar({ userRole, userName, stores, canFiar }: SidebarProps) {
+export default function Sidebar({ userRole, userName, stores, canFiar, canBuscarVenta }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
@@ -38,7 +40,7 @@ export default function Sidebar({ userRole, userName, stores, canFiar }: Sidebar
     router.refresh();
   };
 
-  const items = visibleMenu(userRole, canFiar);
+  const items = visibleMenu(userRole, { canFiar, canBuscarVenta });
   const isOwner = userRole === 'owner';
   const badgeFor = (path: string) =>
     path === '/novedades' ? novedades : path === '/traslados' ? porRecibir : 0;

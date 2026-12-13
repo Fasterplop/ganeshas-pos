@@ -6,7 +6,10 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-10)
+## Estado (2026-12-13)
+
+- **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** código en `master`, **sin
+  aplicar ni desplegar**. Pendientes, en «Pendiente del módulo 23».
 
 - **Producción:** `pos.ganeshastores.com`, commit `7fb606d`, desplegado el 2026-12-11 hacia las
   11:57 (hora de Caracas, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es escalonada):
@@ -40,6 +43,27 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente del módulo 23 (Buscar venta)
+
+1. **Volcado nuevo de la base** antes del SQL (`respaldo-pos.ps1`, en su propia ventana; lo lanza
+   Luis). El último es del 2026-12-10, de antes de aplicar los SQL de los módulos 20 a 22.
+2. **SQL:** `db/buscar_venta_01.sql` entero en el SQL Editor, con las tiendas cerradas. Verificación
+   esperada: `columna` 1, `con_permiso` 0 y `guard_protege`, `trigger_permisos`, `indice`, `rpc` y
+   `permisos_rpc` en true. Anotarlo en la tabla de migraciones ese mismo día.
+3. **Despliegue** del front, con aprobación expresa de Luis y en un momento de poca actividad.
+4. **Pruebas en la tienda:**
+   - Con la cuenta del dueño: «Buscar venta» sale en el menú, debajo de Registro de Ventas.
+     Escanear un producto vendido hace poco: salen sus ventas completas, la más reciente primero.
+     Escanear un segundo producto de una de esas ventas: esa venta sube con «✓ Tiene los 2».
+     Probar «Este mes», «Mes pasado» y el filtro por cliente. «🔁 Cambiar» abre la ventana de
+     cambio con la venta correcta (se puede cerrar sin registrar nada).
+   - En Usuarios: la columna «Buscar venta» sale en cajeros y vendedores (No / Sí); el dueño dice
+     «Siempre». Encenderla a una cajera.
+   - Con esa cajera, en la computadora y en el teléfono (también con el modo teléfono): ve
+     «Buscar venta» y la usa. Hacer un cambio real desde ahí.
+   - Apagar el permiso: al recargar, el ítem desaparece y escribir `/buscar-venta` la lleva a su
+     pantalla de inicio.
 
 ## Pendiente de los módulos 20, 21 y 22
 
@@ -139,6 +163,15 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-13, Buscar venta (módulo 23).** El dueño pidió una sección aparte para los cambios:
+  escanear el producto y ver las ventas donde se vendió, sin buscar fecha por fecha, y poder
+  activársela a los empleados que él quiera desde Usuarios. De la propuesta eligió la opción sin
+  plazo para cambios: `register_exchange` no se toca. Decisiones: el permiso es para cajeros y
+  vendedores y nace apagado; el módulo va debajo de Registro de Ventas y también en el modo
+  teléfono. `profiles_perm_guard` se muda a `db/buscar_venta_01.sql` (antes se comprobó que la de
+  producción, en el esquema del respaldo del 2026-12-10, era idéntica a la de `db/`). Probado en un
+  Postgres 17 local (Docker) con ese esquema y datos inventados: el SQL aplicado dos veces sin
+  errores y 38 comprobaciones (README, módulo 23). Sin aplicar ni desplegar todavía.
 - **2026-12-10, asistente, «Vendido y stock» y corrección de ventas (módulos 20, 21 y 22).** El
   dueño pidió saber cuánto se vende de cada producto para pedir a tiempo, preguntárselo a su
   ChatGPT, tener un chat con permisos para sus empleados y poder corregir ventas mal anotadas.

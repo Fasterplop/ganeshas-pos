@@ -24,9 +24,10 @@
 --      Novedades en el mismo lote.
 --   5. profiles_perm_guard (vivía en db/fiado_02_schema.sql): protege también
 --      can_lower_prices. Solo el dueño (o el service role, que es lo que usa
---      Usuarios) lo enciende.
---   Las tres funciones viven desde ahora en este archivo. En los archivos de
---   antes queda una nota que apunta aquí.
+--      Usuarios) lo enciende. Desde 2026-12-13 vive en db/buscar_venta_01.sql
+--      (protege también can_buscar_venta); aquí queda solo una nota.
+--   raise_product_price y set_model_price viven desde ahora en este archivo.
+--   En los archivos de antes queda una nota que apunta aquí.
 --
 -- NO CAMBIA: products_price_guard (el trigger que rechaza cualquier otro
 -- cambio de precio que no sea del dueño), el ajuste masivo (solo el dueño), las
@@ -342,32 +343,11 @@ GRANT EXECUTE ON FUNCTION public.set_model_price(uuid, text, numeric, integer) T
 
 -- ----------------------------------------------------------------------------
 -- 5. Nadie se da a sí mismo los permisos. El trigger profiles_perm_guard ya
---    existe (db/novedades_01_…sql) y usa esta función: no hace falta
---    volver a crearlo.
+--    existe (db/novedades_01_…sql). La función profiles_perm_guard() vive
+--    ahora en db/buscar_venta_01.sql (versión vigente, que protege también
+--    can_lower_prices y can_buscar_venta). Volver a correr este archivo no la
+--    toca.
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.profiles_perm_guard()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-  IF NEW.can_raise_prices IS NOT DISTINCT FROM OLD.can_raise_prices
-     AND NEW.can_lower_prices IS NOT DISTINCT FROM OLD.can_lower_prices
-     AND NEW.phone_simple_mode IS NOT DISTINCT FROM OLD.phone_simple_mode
-     AND NEW.can_fiar IS NOT DISTINCT FROM OLD.can_fiar THEN
-    RETURN NEW;
-  END IF;
-  -- Usuarios (service role) y SQL Editor.
-  IF auth.uid() IS NULL THEN
-    RETURN NEW;
-  END IF;
-  IF EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role::text = 'owner') THEN
-    RETURN NEW;
-  END IF;
-  RAISE EXCEPTION 'PERMISSION_CHANGE_NOT_ALLOWED';
-END;
-$$;
 
 NOTIFY pgrst, 'reload schema';
 

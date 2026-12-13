@@ -7,6 +7,7 @@ import StoreGuard from '@/components/StoreGuard'; // <-- Importamos el nuevo Gua
 import PhoneModeGuard from '@/components/PhoneModeGuard';
 import AsistenteChat from '@/components/AsistenteChat';
 import { isAppRole } from '@/lib/roles';
+import { puedeBuscarVenta } from '@/lib/buscarVenta';
 import { openaiConfigured } from '@/lib/asistente/openai';
 
 export default async function DashboardLayout({
@@ -58,6 +59,18 @@ export default async function DashboardLayout({
   const canFiar = !fiadoError && !!fiadoProfile && fiadoProfile.is_active !== false
     && (fiadoProfile.role === 'owner' || !!fiadoProfile.can_fiar);
 
+  // Buscar venta (db/buscar_venta_01.sql), con el mismo patrón: consulta
+  // aparte. Sin la columna, solo el dueño ve el ítem (la pantalla le dice qué
+  // archivo falta) y el resto del menú no cambia.
+  const { data: buscarProfile, error: buscarError } = await supabase
+    .from('profiles')
+    .select('role, is_active, can_buscar_venta')
+    .eq('id', user.id)
+    .maybeSingle();
+  const canBuscarVenta = buscarError
+    ? profile.role === 'owner'
+    : puedeBuscarVenta(buscarProfile);
+
   // 2. Obtenemos todas las tiendas disponibles
   const { data: stores } = await supabase
     .from('stores')
@@ -80,6 +93,7 @@ export default async function DashboardLayout({
         stores={stores}
         phoneSimple={phoneSimple}
         canFiar={canFiar}
+        canBuscarVenta={canBuscarVenta}
         ganiEnabled={isAppRole(profile.role) && openaiConfigured()}
       />
 
@@ -91,6 +105,7 @@ export default async function DashboardLayout({
         userName={profile.full_name}
         stores={stores}
         canFiar={canFiar}
+        canBuscarVenta={canBuscarVenta}
       />
 
       <BcvModal />

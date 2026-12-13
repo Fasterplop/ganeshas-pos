@@ -135,8 +135,9 @@ CREATE TRIGGER products_price_guard
 -- ----------------------------------------------------------------------------
 -- 5. Nadie se da a sí mismo los permisos nuevos.
 -- ----------------------------------------------------------------------------
--- La función profiles_perm_guard() vive ahora en db/fiado_02_schema.sql
--- (versión vigente, que también protege can_fiar).
+-- La función profiles_perm_guard() vive ahora en db/buscar_venta_01.sql
+-- (versión vigente, que también protege can_fiar, can_lower_prices y
+-- can_buscar_venta).
 
 DROP TRIGGER IF EXISTS profiles_perm_guard ON public.profiles;
 CREATE TRIGGER profiles_perm_guard

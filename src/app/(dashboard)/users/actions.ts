@@ -2,6 +2,7 @@
 'use server';
 
 import { ASSIGNABLE_ROLES, type AppRole } from '@/lib/roles';
+import { rolConPermisoBuscarVenta } from '@/lib/buscarVenta';
 
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -131,6 +132,13 @@ export async function getUsersAction() {
     const canLowerById: Record<string, boolean> = {};
     for (const row of lowerRes.data ?? []) canLowerById[row.id as string] = !!row.can_lower_prices;
 
+    // Buscar venta (db/buscar_venta_01.sql), también aparte: sin la columna,
+    // la columna «Buscar venta» de Usuarios no se muestra.
+    const buscarRes = await supabaseAdmin.from('profiles').select('id, can_buscar_venta');
+    const buscarVentaInstalled = !buscarRes.error;
+    const canBuscarById: Record<string, boolean> = {};
+    for (const row of buscarRes.data ?? []) canBuscarById[row.id as string] = !!row.can_buscar_venta;
+
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.listUsers();
     if (authError) throw authError;
 
@@ -149,10 +157,11 @@ export async function getUsersAction() {
         can_lower_prices: canLowerById[profile.id] ?? false,    // también bajarlos
         phone_simple_mode: profile.phone_simple_mode ?? false, // en el teléfono: solo precio y caja
         can_fiar: canFiarById[profile.id] ?? false,             // fiado en la caja + Cuentas por cobrar
+        can_buscar_venta: canBuscarById[profile.id] ?? false,   // Buscar venta (cajeros y vendedores)
       };
     });
 
-    return { success: true, users, permsInstalled, fiadoInstalled, lowerInstalled };
+    return { success: true, users, permsInstalled, fiadoInstalled, lowerInstalled, buscarVentaInstalled };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
@@ -238,6 +247,30 @@ export async function setCanFiarAction(userId: string, value: boolean) {
   if (!(await isOwner())) return { success: false, error: 'Acceso denegado' };
   try {
     const { error } = await supabaseAdmin.from('profiles').update({ can_fiar: value }).eq('id', userId);
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+// Buscar venta (db/buscar_venta_01.sql): la sección para encontrar la venta de
+// un producto y hacer el cambio desde ahí. Solo a cajeros y vendedores (el
+// dueño siempre la tiene). Por el admin client: profiles_perm_guard rechaza
+// que un no-dueño lo cambie con su sesión.
+export async function setCanBuscarVentaAction(userId: string, value: boolean) {
+  if (!(await isOwner())) return { success: false, error: 'Acceso denegado' };
+  try {
+    const { data: target, error: targetError } = await supabaseAdmin
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle();
+    if (targetError) return { success: false, error: targetError.message };
+    if (!rolConPermisoBuscarVenta(target?.role)) {
+      return { success: false, error: 'Este permiso es solo para cajeros y vendedores.' };
+    }
+    const { error } = await supabaseAdmin.from('profiles').update({ can_buscar_venta: value }).eq('id', userId);
     if (error) return { success: false, error: error.message };
     return { success: true };
   } catch (err) {

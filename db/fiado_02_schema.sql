@@ -64,8 +64,8 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS can_fiar boolean NOT NULL DEFAULT false;
 
 -- Nadie se da a sí mismo los permisos (también can_fiar).
--- La función profiles_perm_guard() vive ahora en db/precios_bajar_01.sql
--- (versión vigente, que también protege can_lower_prices).
+-- La función profiles_perm_guard() vive ahora en db/buscar_venta_01.sql
+-- (versión vigente, que también protege can_lower_prices y can_buscar_venta).
 
 DROP TRIGGER IF EXISTS profiles_perm_guard ON public.profiles;
 CREATE TRIGGER profiles_perm_guard
