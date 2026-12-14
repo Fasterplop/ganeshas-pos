@@ -6,17 +6,19 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-13)
+## Estado (2026-12-14)
 
 - **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** SQL aplicado y desplegado ese
-  mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
+  mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño. Faltan las pruebas en la
+  tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `e35dd9b`, desplegado el 2026-12-13 hacia las
-  22:27 (hora de Caracas, aprobado por Luis) con `/root/bin/desplegar-ganeshas-pos.sh`: primero
-  `--comprobar` (entraban `e35dd9b` y `d850da0`, sin cambios de dependencias) y después el
-  despliegue, con las dos instancias recargadas. Comprobado desde fuera: `/login` 200,
-  `/buscar-venta` y `/vendido` sin sesión redirigen a `/login`, y `/api/asistente` y `/api/mcp`
-  sin sesión dan 401. Antes: `7fb606d` (2026-12-11,
+- **Producción:** `pos.ganeshastores.com`, commit `107cc66`, desplegado el 2026-12-14 hacia las
+  9:51 (hora de Caracas, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
+  escalonada): Buscar venta en el teléfono solo para el dueño. Entraron `107cc66` y `13b0f9f`
+  (bitácora), sin cambios de dependencias. Comprobado desde fuera: `/login` 200, `/buscar-venta`
+  sin sesión redirige a `/login` y `/api/asistente` sin sesión da 401. Antes: `e35dd9b` (2026-12-13,
+  22:27, aprobado por Luis), con el módulo 23; ese día también `/vendido` redirigía a `/login` y
+  `/api/mcp` daba 401. Antes: `7fb606d` (2026-12-11,
   11:57, con las tiendas abiertas, a pedido de Luis): en el teléfono, Gani pasa al final del menú.
   Antes, `75ede87` (2026-12-10, 22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21
   y 22 entraron a las 22:31 con `5810e41`; antes estaba `8f8c9d4` (2026-12-07).
@@ -51,7 +53,8 @@ propuestas ni identificadores de servicios.
    en `D:\respaldos\ganeshas-pos` no hay carpeta nueva (la última es `20261210-2116`). Averiguar
    dónde quedó o, si no se hizo, hacer uno ahora (`respaldo-pos.ps1`, en su propia ventana).
 2. **SQL: aplicado el 2026-12-13**, con su verificación en la tabla de migraciones.
-3. **Desplegado el 2026-12-13 hacia las 22:27** (`e35dd9b`, aprobado por Luis).
+3. **Desplegado el 2026-12-13 hacia las 22:27** (`e35dd9b`, aprobado por Luis). El 2026-12-14 a
+   las 9:51, `107cc66`: en el teléfono solo lo ve el dueño.
 4. **Sin probar en el navegador todavía:** la extensión de Chrome no estaba conectada al desplegar.
    La primera prueba con datos reales es la del dueño, abajo.
 5. **Pruebas en la tienda:**
@@ -172,6 +175,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   el teléfono el módulo solo lo vea él: el menú del teléfono ya no se lo muestra a cajeros ni
   vendedores (aunque tengan el permiso), sale del modo teléfono, y quien escriba la dirección en
   el teléfono ve «se usa desde la computadora». En la computadora, igual que antes. Sin SQL.
+  Desplegado `107cc66` a las 9:51, con las tiendas abiertas, a pedido de Luis.
 - **2026-12-13, Buscar venta (módulo 23).** El dueño pidió una sección aparte para los cambios:
   escanear el producto y ver las ventas donde se vendió, sin buscar fecha por fecha, y poder
   activársela a los empleados que él quiera desde Usuarios. De la propuesta eligió la opción sin
