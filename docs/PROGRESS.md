@@ -8,17 +8,18 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-13)
 
-- **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** código en `master`, **sin
-  aplicar ni desplegar**. Pendientes, en «Pendiente del módulo 23».
+- **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** SQL aplicado y desplegado ese
+  mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `7fb606d`, desplegado el 2026-12-11 hacia las
-  11:57 (hora de Caracas, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es escalonada):
-  en el teléfono, Gani pasa al final del menú en vez del botón flotante. Antes: `75ede87` (2026-12-10,
-  22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21 y 22 entraron a las
-  22:31 con `5810e41`, con `/root/bin/desplegar-ganeshas-pos.sh`; antes estaba
-  `8f8c9d4` (2026-12-07). Comprobado desde fuera: `/login` 200, `/api/asistente` sin sesión 401
-  (la clave de OpenAI está cargada; sin ella sería 503), `/api/mcp` sin token 401 y `/vendido` sin
-  sesión redirige a `/login`.
+- **Producción:** `pos.ganeshastores.com`, commit `e35dd9b`, desplegado el 2026-12-13 hacia las
+  22:27 (hora de Caracas, aprobado por Luis) con `/root/bin/desplegar-ganeshas-pos.sh`: primero
+  `--comprobar` (entraban `e35dd9b` y `d850da0`, sin cambios de dependencias) y después el
+  despliegue, con las dos instancias recargadas. Comprobado desde fuera: `/login` 200,
+  `/buscar-venta` y `/vendido` sin sesión redirigen a `/login`, y `/api/asistente` y `/api/mcp`
+  sin sesión dan 401. Antes: `7fb606d` (2026-12-11,
+  11:57, con las tiendas abiertas, a pedido de Luis): en el teléfono, Gani pasa al final del menú.
+  Antes, `75ede87` (2026-12-10, 22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21
+  y 22 entraron a las 22:31 con `5810e41`; antes estaba `8f8c9d4` (2026-12-07).
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
 - **Último respaldo de la base:** 2026-12-10 22:16 (hora de Caracas), completo (esquema y datos: 39 tablas, 32.955
   filas), antes de los SQL de los módulos 20 a 22. Carpeta `20261210-2116`. El anterior, del
@@ -46,13 +47,14 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente del módulo 23 (Buscar venta)
 
-1. **Volcado nuevo de la base** antes del SQL (`respaldo-pos.ps1`, en su propia ventana; lo lanza
-   Luis). El último es del 2026-12-10, de antes de aplicar los SQL de los módulos 20 a 22.
-2. **SQL:** `db/buscar_venta_01.sql` entero en el SQL Editor, con las tiendas cerradas. Verificación
-   esperada: `columna` 1, `con_permiso` 0 y `guard_protege`, `trigger_permisos`, `indice`, `rpc` y
-   `permisos_rpc` en true. Anotarlo en la tabla de migraciones ese mismo día.
-3. **Despliegue** del front, con aprobación expresa de Luis y en un momento de poca actividad.
-4. **Pruebas en la tienda:**
+1. **Volcado de la base antes del SQL: por confirmar.** Luis lo dio por hecho el 2026-12-13, pero
+   en `D:\respaldos\ganeshas-pos` no hay carpeta nueva (la última es `20261210-2116`). Averiguar
+   dónde quedó o, si no se hizo, hacer uno ahora (`respaldo-pos.ps1`, en su propia ventana).
+2. **SQL: aplicado el 2026-12-13**, con su verificación en la tabla de migraciones.
+3. **Desplegado el 2026-12-13 hacia las 22:27** (`e35dd9b`, aprobado por Luis).
+4. **Sin probar en el navegador todavía:** la extensión de Chrome no estaba conectada al desplegar.
+   La primera prueba con datos reales es la del dueño, abajo.
+5. **Pruebas en la tienda:**
    - Con la cuenta del dueño: «Buscar venta» sale en el menú, debajo de Registro de Ventas.
      Escanear un producto vendido hace poco: salen sus ventas completas, la más reciente primero.
      Escanear un segundo producto de una de esas ventas: esa venta sube con «✓ Tiene los 2».
@@ -124,6 +126,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/buscar_venta_01.sql` | 2026-12-13 | Verificación: `columna` 1, `con_permiso` 0; `guard_protege`, `trigger_permisos`, `indice`, `rpc` y `permisos_rpc` en true |
 | `db/asistente_01_ventas.sql` | 2026-12-10 | Verificación: `ventas_por_producto`, `que_pedir`, `sin_ventas`, `resumen_ventas` y `cerradas_para_anon` en true |
 | `db/asistente_02_uso.sql` | 2026-12-10 | Verificación: `tabla`, `rls` y `cajero_no_escribe` en true, `politicas` 1 |
 | `db/ventas_correccion_01.sql` | 2026-12-10 | Verificación: `tabla`, `rls`, `funcion`, `cerrada_para_anon` y `cajero_no_escribe` en true, `politicas` 1 |
@@ -171,7 +174,9 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   teléfono. `profiles_perm_guard` se muda a `db/buscar_venta_01.sql` (antes se comprobó que la de
   producción, en el esquema del respaldo del 2026-12-10, era idéntica a la de `db/`). Probado en un
   Postgres 17 local (Docker) con ese esquema y datos inventados: el SQL aplicado dos veces sin
-  errores y 38 comprobaciones (README, módulo 23). Sin aplicar ni desplegar todavía.
+  errores y 38 comprobaciones (README, módulo 23). Ese mismo día Luis aplicó el SQL (verificación
+  correcta) y se desplegó `e35dd9b` hacia las 22:27. El volcado previo de la base no aparece en
+  `D:\respaldos\ganeshas-pos`: queda por confirmar.
 - **2026-12-10, asistente, «Vendido y stock» y corrección de ventas (módulos 20, 21 y 22).** El
   dueño pidió saber cuánto se vende de cada producto para pedir a tiempo, preguntárselo a su
   ChatGPT, tener un chat con permisos para sus empleados y poder corregir ventas mal anotadas.
