@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { usePOSStore, Store } from '@/store/usePOSStore';
 
 import { type AppRole } from '@/lib/roles';
-import { PHONE_SIMPLE_PATHS } from '@/lib/phoneMode';
+import { buscarVentaEnTelefono, PHONE_SIMPLE_PATHS } from '@/lib/phoneMode';
 import { useNovedadesBadge } from '@/lib/useNovedadesBadge';
 import { useTrasladosBadge } from '@/lib/useTrasladosBadge';
 import { isMenuActive, visibleMenu, type MenuItem } from '@/lib/menu';
@@ -24,7 +24,7 @@ interface TopBarMenuProps {
   phoneSimple?: boolean;
   /** Dueño, o con el permiso de fiar (Usuarios): ve «Cuentas por cobrar». */
   canFiar?: boolean;
-  /** Dueño, o con el permiso de Buscar venta (Usuarios): ve «Buscar venta». */
+  /** Dueño, o con el permiso de Buscar venta (Usuarios). En este menú (el del teléfono) solo cuenta para el dueño. */
   canBuscarVenta?: boolean;
   /** Gani está configurado (hay clave de OpenAI): va al final del menú (módulo 22). */
   ganiEnabled?: boolean;
@@ -48,8 +48,12 @@ export default function TopBarMenu({ userRole, userName, stores, phoneSimple, ca
   };
 
   // En modo teléfono, Consultar precio primero y la caja como «Vender». Sale
-  // de visibleMenu para respetar los permisos (Buscar venta solo con el suyo).
-  const allowed = visibleMenu(userRole, { canFiar, canBuscarVenta });
+  // de visibleMenu para respetar los permisos. Buscar venta, en el teléfono,
+  // solo para el dueño: cajeros y vendedores la ven en la computadora.
+  const allowed = visibleMenu(userRole, {
+    canFiar,
+    canBuscarVenta: !!canBuscarVenta && buscarVentaEnTelefono(userRole),
+  });
   const filteredMenu: MenuItem[] = phoneSimple
     ? PHONE_SIMPLE_PATHS
         .map(path => allowed.find(item => item.path === path))

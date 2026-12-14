@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { homeFor } from '@/lib/roles';
 import { puedeBuscarVenta } from '@/lib/buscarVenta';
+import SoloComputadora from './SoloComputadora';
 
 // Guard de «Buscar venta» (módulo 23): SERVER-SIDE.
 //
@@ -12,6 +13,10 @@ import { puedeBuscarVenta } from '@/lib/buscarVenta';
 //
 // Sin db/buscar_venta_01.sql (la columna no existe) solo entra el dueño, y la
 // página le dice qué archivo falta.
+//
+// En el teléfono solo la usa el dueño: a cajeros y vendedores con el permiso,
+// SoloComputadora les dice que es para la computadora (no se sabe el ancho de
+// pantalla en el servidor, por eso lo decide el navegador).
 export default async function BuscarVentaLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
 
@@ -44,5 +49,9 @@ export default async function BuscarVentaLayout({ children }: { children: React.
     redirect(homeFor(role));
   }
 
-  return <>{children}</>;
+  return (
+    <SoloComputadora role={role} home={homeFor(role)}>
+      {children}
+    </SoloComputadora>
+  );
 }

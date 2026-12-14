@@ -62,8 +62,10 @@ propuestas ni identificadores de servicios.
      cambio con la venta correcta (se puede cerrar sin registrar nada).
    - En Usuarios: la columna «Buscar venta» sale en cajeros y vendedores (No / Sí); el dueño dice
      «Siempre». Encenderla a una cajera.
-   - Con esa cajera, en la computadora y en el teléfono (también con el modo teléfono): ve
-     «Buscar venta» y la usa. Hacer un cambio real desde ahí.
+   - Con esa cajera, en la computadora: ve «Buscar venta» y la usa. Hacer un cambio real desde
+     ahí. En el teléfono (con y sin modo teléfono) no le sale en el menú, y si escribe
+     `/buscar-venta` ve «se usa desde la computadora». Con la cuenta del dueño, en el teléfono, sí
+     sale.
    - Apagar el permiso: al recargar, el ítem desaparece y escribir `/buscar-venta` la lleva a su
      pantalla de inicio.
 
@@ -166,6 +168,10 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-14, Buscar venta solo en la computadora para los empleados.** Se pidió que en
+  el teléfono el módulo solo lo vea él: el menú del teléfono ya no se lo muestra a cajeros ni
+  vendedores (aunque tengan el permiso), sale del modo teléfono, y quien escriba la dirección en
+  el teléfono ve «se usa desde la computadora». En la computadora, igual que antes. Sin SQL.
 - **2026-12-13, Buscar venta (módulo 23).** El dueño pidió una sección aparte para los cambios:
   escanear el producto y ver las ventas donde se vendió, sin buscar fecha por fecha, y poder
   activársela a los empleados que él quiera desde Usuarios. De la propuesta eligió la opción sin

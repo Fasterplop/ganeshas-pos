@@ -292,7 +292,7 @@ export default function UsersPage() {
   const handleSetPhone = async (userId: string, userName: string, current: boolean, next: boolean) => {
     if (next === current) return;
     const msg = next
-      ? `En el teléfono, ${userName} verá solo Consultar precio y Vender (y Buscar venta, si tiene ese permiso). En la computadora, todo como hoy. ¿Continuar?`
+      ? `En el teléfono, ${userName} verá solo Consultar precio y Vender. En la computadora, todo como hoy. ¿Continuar?`
       : `${userName} verá todo también en el teléfono. ¿Continuar?`;
     if (window.confirm(msg)) {
       const result = await setPhoneSimpleModeAction(userId, next);
@@ -316,7 +316,7 @@ export default function UsersPage() {
   const handleSetBuscarVenta = async (userId: string, userName: string, current: boolean, next: boolean) => {
     if (next === current) return;
     const msg = next
-      ? `${userName} verá «Buscar venta» en el menú: escanea un producto, ve las ventas donde se vendió y hace el cambio desde ahí. ¿Continuar?`
+      ? `${userName} verá «Buscar venta» en el menú de la computadora (en el teléfono no sale): escanea un producto, ve las ventas donde se vendió y hace el cambio desde ahí. ¿Continuar?`
       : `${userName} ya no verá «Buscar venta». Los cambios desde el historial y la caja siguen igual. ¿Continuar?`;
     if (window.confirm(msg)) {
       const result = await setCanBuscarVentaAction(userId, next);

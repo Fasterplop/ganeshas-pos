@@ -9,10 +9,18 @@ const PHONE_QUERY = '(max-width: 767px)';
 
 /**
  * Rutas que ve una cuenta con modo teléfono cuando entra desde el teléfono.
- * Buscar venta (módulo 23) solo sale si además tiene ese permiso: el menú lo
- * filtra con visibleMenu y la ruta tiene su propio guard en el servidor.
+ * Buscar venta (módulo 23) no está: en el teléfono solo la ve el dueño, y el
+ * modo teléfono es solo para cajeros.
  */
-export const PHONE_SIMPLE_PATHS = ['/consultar-precio', '/pos', '/buscar-venta'];
+export const PHONE_SIMPLE_PATHS = ['/consultar-precio', '/pos'];
+
+/**
+ * Buscar venta en el teléfono: solo el dueño. Cajeros y vendedores con el
+ * permiso la usan desde la computadora (pedido del 2026-12-14).
+ */
+export function buscarVentaEnTelefono(role: string | null | undefined): boolean {
+  return role === 'owner';
+}
 
 export function isPhoneScreen(): boolean {
   return typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches;

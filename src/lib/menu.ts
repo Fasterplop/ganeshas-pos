@@ -43,7 +43,8 @@ export const MENU_ITEMS: MenuItem[] = [
   { name: 'Novedades', path: '/novedades', roles: ['owner'], icon: Sparkles },
   { name: 'Registro de Ventas', path: '/pos', roles: ['owner', 'cashier', 'vendedor'], icon: ShoppingCart },
   // Ventas de un producto, para los cambios (módulo 23). Cajeros y vendedores,
-  // solo con el permiso que el dueño enciende en Usuarios (canBuscarVenta).
+  // solo con el permiso que el dueño enciende en Usuarios (canBuscarVenta), y
+  // solo en la computadora: el menú del teléfono (TopBarMenu) se lo da solo al dueño.
   { name: 'Buscar venta', path: '/buscar-venta', roles: ['owner', 'cashier', 'vendedor'], icon: ScanBarcode },
   // Solo con el permiso de fiar (canFiar), el mismo que enciende «Fiado» en la caja.
   { name: 'Cuentas por cobrar', path: '/cuentas-por-cobrar', roles: ['owner', 'cashier', 'vendedor'], icon: HandCoins },

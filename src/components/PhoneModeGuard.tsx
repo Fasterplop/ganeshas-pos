@@ -6,8 +6,7 @@ import { isPhoneScreen, PHONE_SIMPLE_PATHS, usePhoneScreen } from '@/lib/phoneMo
 
 // Modo teléfono (profiles.phone_simple_mode, «En el teléfono: precio y caja»
 // en Usuarios). La misma cuenta ve todo en la computadora y, en una pantalla
-// de teléfono, solo Consultar precio y la caja (y Buscar venta, si tiene ese
-// permiso: su ruta tiene guard propio en el servidor). El menú (TopBarMenu) esconde
+// de teléfono, solo Consultar precio y la caja. El menú (TopBarMenu) esconde
 // lo demás; esto lleva a Consultar precio a quien llegue a otra ruta por un
 // enlace o escribiendo la URL.
 //
