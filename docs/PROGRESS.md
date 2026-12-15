@@ -171,6 +171,12 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-14, Buscar venta con desglose.** El dueño vio la tarjeta en la tienda y pidió más
+  detalle, por ejemplo cuánto se dio de inicial. Cada venta muestra ahora lo mismo que el
+  historial: cédula, quién atendió, código de cada línea, descuento, canje, recargo, total en $ y
+  en Bs con la tasa, cómo pagó (pago dividido incluido), inicial de Cashea con su método y lo que
+  financió Cashea, referencia y estado del fiado (README, módulo 23). Sin SQL. Revisado con datos
+  inventados en una página temporal (no subida), a lo ancho de la computadora y de un teléfono.
 - **2026-12-14, Buscar venta solo en la computadora para los empleados.** Se pidió que en
   el teléfono el módulo solo lo vea él: el menú del teléfono ya no se lo muestra a cajeros ni
   vendedores (aunque tengan el permiso), sale del modo teléfono, y quien escriba la dirección en

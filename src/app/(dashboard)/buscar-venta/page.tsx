@@ -25,18 +25,18 @@ import {
   MAX_PRODUCTOS,
   PAGE_SIZE,
   PERIODOS,
-  fechaVenta,
+  fetchFechasOrigen,
+  fetchFiadoAbonado,
   fetchReturned,
   fetchSalesFull,
   findProductByCode,
-  fmtUsd,
-  metodoDePago,
   searchSales,
   type Coincidencia,
   type Periodo,
   type ProductoBuscado,
   type VentaCompleta,
 } from '@/lib/buscarVenta';
+import TarjetaVenta from './TarjetaVenta';
 
 interface Item {
   match: Coincidencia;
@@ -48,18 +48,22 @@ interface Resultado {
   items: Item[];
   total: number;
   returned: Record<string, number>;
+  /** Abonado a cada venta fiada pendiente. */
+  abonado: Record<string, number>;
+  /** Fecha de la venta original de cada cambio. */
+  origen: Record<string, string>;
   error: string | null;
   missing: boolean;
 }
 
 type Pagina = Omit<Resultado, 'key'>;
 
-/** Una página de resultados: el RPC, las ventas completas y lo ya devuelto. */
+/** Una página de resultados: el RPC, las ventas completas, lo ya devuelto y el desglose. */
 async function cargarPagina(
   supabase: SupabaseClient,
   args: { storeId: string; productIds: string[]; periodo: Periodo; cliente: string; desde: number },
 ): Promise<Pagina> {
-  const vacio = { items: [], total: 0, returned: {} };
+  const vacio = { items: [], total: 0, returned: {}, abonado: {}, origen: {} };
   const res = await searchSales(supabase, args);
   if (res.error) return { ...vacio, error: res.error, missing: res.missing };
   const { sales, error } = await fetchSalesFull(supabase, res.rows.map((r) => r.sale_id));
@@ -70,8 +74,12 @@ async function cargarPagina(
     .filter((it): it is Item => !!it.venta);
   const lineIds = items.flatMap((it) =>
     (it.venta.sale_items ?? []).filter((l) => Number(l.quantity) > 0).map((l) => l.id));
-  const returned = await fetchReturned(supabase, lineIds);
-  return { items, total: res.rows[0]?.total ?? 0, returned, error: null, missing: false };
+  const [returned, abonado, origen] = await Promise.all([
+    fetchReturned(supabase, lineIds),
+    fetchFiadoAbonado(supabase, sales),
+    fetchFechasOrigen(supabase, sales),
+  ]);
+  return { items, total: res.rows[0]?.total ?? 0, returned, abonado, origen, error: null, missing: false };
 }
 
 const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => (
@@ -183,6 +191,8 @@ export default function BuscarVentaPage() {
         ...prev,
         items: [...prev.items, ...pagina.items.filter((it) => !prev.items.some((p) => p.venta.id === it.venta.id))],
         returned: { ...prev.returned, ...pagina.returned },
+        abonado: { ...prev.abonado, ...pagina.abonado },
+        origen: { ...prev.origen, ...pagina.origen },
         total: pagina.total || prev.total,
       };
     });
@@ -319,85 +329,25 @@ export default function BuscarVentaPage() {
             </button>
           </div>
 
-          {items.map((it, idx) => {
-            const v = it.venta;
-            const { dia, hora } = fechaVenta(v.created_at);
-            const lineas = (v.sale_items ?? []).filter((l) => Number(l.quantity) > 0);
-            const buscadas = lineas.filter((l) => l.product_id && ids.has(l.product_id));
-            const yaCambiada = buscadas.length > 0
-              && buscadas.every((l) => (actual?.returned[l.id] ?? 0) >= Number(l.quantity));
-            const completa = n > 1 && it.match.coincidencias >= n;
-            return (
-              <div key={v.id}>
-                {idx === primeraParcial && (
-                  <p className="mb-2 mt-1 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Tienen solo algunos de los {n}
-                  </p>
-                )}
-                <div className={`grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 shadow-sm md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] md:items-center ${
-                  completa ? 'border-2 border-emerald-500' : 'border-slate-200'
-                } ${yaCambiada ? 'opacity-70' : ''}`}>
-                  <div>
-                    {completa && (
-                      <span className="mb-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">✓ Tiene los {n}</span>
-                    )}
-                    {n > 1 && !completa && (
-                      <span className="mb-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">Tiene {it.match.coincidencias} de los {n}</span>
-                    )}
-                    <div className="font-bold text-slate-800">{dia}</div>
-                    <div className="text-sm font-semibold text-slate-500">{hora}</div>
-                    <div className="mt-1 text-xs text-slate-500">
-                      {v.customers?.full_name || 'Consumidor final'}
-                      {metodoDePago(v) ? ` · ${metodoDePago(v)}` : ''}
-                    </div>
-                    {v.kind === 'exchange' && (
-                      <span className="mt-1 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700">Cambio de producto</span>
-                    )}
-                  </div>
-
-                  <div className="text-sm">
-                    {lineas.map((l) => {
-                      const nombre = l.custom_name || l.products?.name || 'Producto';
-                      const variant = formatVariant(l.products?.talla, l.products?.color);
-                      const devueltas = actual?.returned[l.id] ?? 0;
-                      const hl = !!l.product_id && ids.has(l.product_id);
-                      return (
-                        <div key={l.id} className={`flex justify-between gap-3 ${hl ? '-mx-1 rounded bg-yellow-100 px-1 font-semibold text-slate-900' : 'text-slate-600'}`}>
-                          <span className="min-w-0">
-                            {l.quantity} × {nombre}{variant ? ` · ${variant}` : ''}
-                            {devueltas > 0 && (
-                              <span className="ml-1 text-xs font-normal text-slate-500">
-                                ({devueltas >= Number(l.quantity) ? 'ya cambiado' : `${devueltas} ya cambiado${devueltas > 1 ? 's' : ''}`})
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0">{fmtUsd(Number(l.subtotal))}</span>
-                        </div>
-                      );
-                    })}
-                    <div className="mt-1 flex justify-between border-t border-dashed border-slate-300 pt-1 font-bold text-slate-800">
-                      <span className="font-semibold text-slate-500">Total</span>
-                      <span>{fmtUsd(Number(v.total_amount))}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex md:justify-end">
-                    {yaCambiada ? (
-                      <span className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-500">Ya se cambió</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setCambioSaleId(v.id)}
-                        className="rounded-lg bg-[#0f5c5c] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#0a4545]"
-                      >
-                        🔁 Cambiar
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {items.map((it, idx) => (
+            <div key={it.venta.id}>
+              {idx === primeraParcial && (
+                <p className="mb-2 mt-1 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Tienen solo algunos de los {n}
+                </p>
+              )}
+              <TarjetaVenta
+                venta={it.venta}
+                match={it.match}
+                n={n}
+                ids={ids}
+                returned={actual?.returned ?? {}}
+                abonado={actual?.abonado ?? {}}
+                fechaOrigen={it.venta.exchange_of_sale_id ? (actual?.origen[it.venta.exchange_of_sale_id] ?? null) : null}
+                onCambiar={() => setCambioSaleId(it.venta.id)}
+              />
+            </div>
+          ))}
 
           {actual && actual.total > items.length && (
             <button
