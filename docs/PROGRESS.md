@@ -9,14 +9,15 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-14)
 
 - **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** SQL aplicado y desplegado ese
-  mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño. Faltan las pruebas en la
-  tienda («Pendiente del módulo 23»).
+  mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
+  desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `107cc66`, desplegado el 2026-12-14 hacia las
-  9:51 (hora de Caracas, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
-  escalonada): Buscar venta en el teléfono solo para el dueño. Entraron `107cc66` y `13b0f9f`
-  (bitácora), sin cambios de dependencias. Comprobado desde fuera: `/login` 200, `/buscar-venta`
-  sin sesión redirige a `/login` y `/api/asistente` sin sesión da 401. Antes: `e35dd9b` (2026-12-13,
+- **Producción:** `pos.ganeshastores.com`, commit `9e3b359`, desplegado el 2026-12-14 hacia las
+  22:43 (hora de Caracas, a pedido de Luis): Buscar venta con el desglose de cada venta. Entraron
+  `9e3b359` y `0babc35` (bitácora), sin cambios de dependencias. Comprobado desde fuera: `/login`
+  200, `/buscar-venta` sin sesión redirige a `/login` y `/api/asistente` sin sesión da 401. Antes:
+  `107cc66` (2026-12-14, 9:51, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
+  escalonada): Buscar venta en el teléfono solo para el dueño. Antes: `e35dd9b` (2026-12-13,
   22:27, aprobado por Luis), con el módulo 23; ese día también `/vendido` redirigía a `/login` y
   `/api/mcp` daba 401. Antes: `7fb606d` (2026-12-11,
   11:57, con las tiendas abiertas, a pedido de Luis): en el teléfono, Gani pasa al final del menú.
@@ -54,14 +55,16 @@ propuestas ni identificadores de servicios.
    dónde quedó o, si no se hizo, hacer uno ahora (`respaldo-pos.ps1`, en su propia ventana).
 2. **SQL: aplicado el 2026-12-13**, con su verificación en la tabla de migraciones.
 3. **Desplegado el 2026-12-13 hacia las 22:27** (`e35dd9b`, aprobado por Luis). El 2026-12-14 a
-   las 9:51, `107cc66`: en el teléfono solo lo ve el dueño.
+   las 9:51, `107cc66`: en el teléfono solo lo ve el dueño. A las 22:43, `9e3b359`: el desglose
+   de cada venta.
 4. **Sin probar en el navegador todavía:** la extensión de Chrome no estaba conectada al desplegar.
    La primera prueba con datos reales es la del dueño, abajo.
 5. **Pruebas en la tienda:**
    - Con la cuenta del dueño: «Buscar venta» sale en el menú, debajo de Registro de Ventas.
      Escanear un producto vendido hace poco: salen sus ventas completas, la más reciente primero.
      Escanear un segundo producto de una de esas ventas: esa venta sube con «✓ Tiene los 2».
-     Probar «Este mes», «Mes pasado» y el filtro por cliente. «🔁 Cambiar» abre la ventana de
+     Probar «Este mes», «Mes pasado» y el filtro por cliente. En una venta con Cashea, el
+     desglose dice la inicial y con qué se pagó, igual que esa venta en Registro de Ventas. «🔁 Cambiar» abre la ventana de
      cambio con la venta correcta (se puede cerrar sin registrar nada).
    - En Usuarios: la columna «Buscar venta» sale en cajeros y vendedores (No / Sí); el dueño dice
      «Siempre». Encenderla a una cajera.
@@ -177,6 +180,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   en Bs con la tasa, cómo pagó (pago dividido incluido), inicial de Cashea con su método y lo que
   financió Cashea, referencia y estado del fiado (README, módulo 23). Sin SQL. Revisado con datos
   inventados en una página temporal (no subida), a lo ancho de la computadora y de un teléfono.
+  Desplegado `9e3b359` a las 22:43, a pedido de Luis.
 - **2026-12-14, Buscar venta solo en la computadora para los empleados.** Se pidió que en
   el teléfono el módulo solo lo vea él: el menú del teléfono ya no se lo muestra a cajeros ni
   vendedores (aunque tengan el permiso), sale del modo teléfono, y quien escriba la dirección en
