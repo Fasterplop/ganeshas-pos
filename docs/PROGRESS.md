@@ -9,16 +9,18 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-15)
 
 - **Corregir venta (módulo 21): corregir con qué se pagó la inicial de Cashea.** Pedido del
-  2026-12-15. Preparado y probado en local; **falta aplicar** `db/ventas_correccion_02_inicial_cashea.sql`
-  y desplegar el front (ver «Pendiente: inicial de Cashea en Corregir venta»).
+  2026-12-15. SQL aplicado y desplegado ese mismo día. Falta la prueba del dueño (ver «Pendiente:
+  inicial de Cashea en Corregir venta»).
 - **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** SQL aplicado y desplegado ese
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `9e3b359`, desplegado el 2026-12-14 hacia las
-  22:43 (hora de Caracas, a pedido de Luis): Buscar venta con el desglose de cada venta. Entraron
-  `9e3b359` y `0babc35` (bitácora), sin cambios de dependencias. Comprobado desde fuera: `/login`
-  200, `/buscar-venta` sin sesión redirige a `/login` y `/api/asistente` sin sesión da 401. Antes:
+- **Producción:** `pos.ganeshastores.com`, commit `893f39e`, desplegado el 2026-12-15 hacia las
+  21:20 (hora de Caracas, aprobado por Luis): Corregir venta corrige con qué se pagó la inicial de
+  Cashea. Entraron `893f39e` y `de43ef1` (bitácora), sin cambios de dependencias. Comprobado desde
+  fuera: `/login` 200, `/dashboard` y `/buscar-venta` sin sesión redirigen a `/login`,
+  `/api/asistente` y `/api/mcp` (POST) sin sesión dan 401. Antes: `9e3b359` (2026-12-14, 22:43, a
+  pedido de Luis): Buscar venta con el desglose de cada venta. Antes:
   `107cc66` (2026-12-14, 9:51, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
   escalonada): Buscar venta en el teléfono solo para el dueño. Antes: `e35dd9b` (2026-12-13,
   22:27, aprobado por Luis), con el módulo 23; ese día también `/vendido` redirigía a `/login` y
@@ -53,14 +55,11 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente: inicial de Cashea en Corregir venta (módulo 21)
 
-1. **Volcado de la base** antes del SQL (`respaldo-pos.ps1`, en su propia ventana). Sigue sin
-   aparecer el del 2026-12-13 (abajo).
-2. **SQL: falta aplicar** `db/ventas_correccion_02_inicial_cashea.sql`, entero, en el SQL Editor.
-   Solo reemplaza `correct_sale` (no toca tablas ni datos). Verificación: `funcion`,
-   `corrige_inicial`, `cerrada_para_anon` y `abierta_para_dueno` en true. Anotarlo en la tabla de
-   migraciones ese día.
-3. **Desplegar el front**, después del SQL. Si se despliega antes, corregir la inicial dice qué
-   archivo falta y lo demás sigue igual.
+1. **Volcado de la base antes del SQL: por confirmar.** Al desplegar, en `D:\respaldos\ganeshas-pos` la
+   última carpeta seguía siendo `20261210-2116`. El SQL solo reemplaza una función (no toca
+   tablas ni datos), pero hace falta un volcado al día: desde el 2026-12-10 entraron dos SQL.
+2. **SQL: aplicado el 2026-12-15**, con su verificación en la tabla de migraciones.
+3. **Desplegado el 2026-12-15 hacia las 21:20** (`893f39e`, aprobado por Luis).
 4. **Prueba del dueño:** en Registro de Ventas, ✎ Corregir en la venta con Cashea mal anotada.
    Arriba dice «el método de la venta no se cambia; con qué se pagó la inicial, sí». Cambiar el
    método de la inicial (o marcar «Inicial dividida» y repartirla), escribir el motivo y guardar.
@@ -153,6 +152,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/ventas_correccion_02_inicial_cashea.sql` | 2026-12-15 | Verificación: `funcion`, `corrige_inicial`, `cerrada_para_anon` y `abierta_para_dueno` en true |
 | `db/buscar_venta_01.sql` | 2026-12-13 | Verificación: `columna` 1, `con_permiso` 0; `guard_protege`, `trigger_permisos`, `indice`, `rpc` y `permisos_rpc` en true |
 | `db/asistente_01_ventas.sql` | 2026-12-10 | Verificación: `ventas_por_producto`, `que_pedir`, `sin_ventas`, `resumen_ventas` y `cerradas_para_anon` en true |
 | `db/asistente_02_uso.sql` | 2026-12-10 | Verificación: `tabla`, `rls` y `cajero_no_escribe` en true, `politicas` 1 |
@@ -199,8 +199,9 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   inicial siguen fijos. `correct_sale` se muda a `db/ventas_correccion_02_inicial_cashea.sql`; en
   el 01 queda una nota. Probado en un Postgres 17 local (Docker) con el esquema del respaldo del
   2026-12-10 y datos inventados: 37 comprobaciones, el 02 aplicado dos veces sin errores, y volver
-  a correr el 01 no toca la función (README, módulo 21). Sin probar en el navegador. Pendiente de
-  aplicar y desplegar.
+  a correr el 01 no toca la función (README, módulo 21). Sin probar en el navegador. Ese mismo día
+  Luis aplicó el SQL (verificación correcta) y se desplegó `893f39e` hacia las 21:20. No apareció
+  volcado nuevo de la base: queda por confirmar.
 - **2026-12-14, Buscar venta con desglose.** El dueño vio la tarjeta en la tienda y pidió más
   detalle, por ejemplo cuánto se dio de inicial. Cada venta muestra ahora lo mismo que el
   historial: cédula, quién atendió, código de cada línea, descuento, canje, recargo, total en $ y
