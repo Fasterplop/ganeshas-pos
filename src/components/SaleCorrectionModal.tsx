@@ -10,11 +10,25 @@
 //
 // Producto o cantidad equivocados no se corrigen aquí: Anular venta devuelve
 // el stock y se cobra de nuevo.
+//
+// En una venta con Cashea el método de la venta queda fijo, pero sí se
+// corrige con qué se pagó la inicial, dividida o no
+// (db/ventas_correccion_02_inicial_cashea.sql). El monto de la inicial no.
 import { useEffect, useMemo, useState } from 'react';
 import Modal from '@/components/Modal';
 import { createClient } from '@/lib/supabase/client';
 import { isMissingFunctionError, isMissingTableError } from '@/lib/supabaseErrors';
 import { formatDateTime } from '@/lib/finanzas/dates';
+import {
+  CASHEA_INITIAL_METHODS,
+  CASHEA_INITIAL_SINCE,
+  INITIAL_METHOD_COLS,
+  casheaInitialOf,
+  isMissingInitialMethodColumn,
+} from '@/lib/cashea';
+
+const INITIAL_KEYS = ['cashea_initial_method', 'cashea_initial_method_2', 'cashea_initial_amount_2'];
+const SQL_INICIAL = 'db/ventas_correccion_02_inicial_cashea.sql';
 
 const SIMPLE_METHODS = [
   { value: 'efectivo', label: 'Efectivo' },
@@ -43,6 +57,9 @@ const FIELD_LABEL: Record<string, string> = {
   customer_id: 'Cliente',
   total_amount: 'Total',
   punto_de_venta_surcharge_usd: 'Recargo Punto de Venta',
+  cashea_initial_method: 'Inicial de Cashea: método',
+  cashea_initial_method_2: 'Inicial de Cashea: 2º método',
+  cashea_initial_amount_2: 'Inicial de Cashea: monto del 2º método',
 };
 
 const ERRORS: Record<string, string> = {
@@ -66,6 +83,11 @@ const ERRORS: Record<string, string> = {
   REF_TOO_LONG: 'La referencia es muy larga (máximo 50 caracteres).',
   CUSTOMER_REDEEMED: 'Esta venta canjeó puntos del cliente: no se le puede cambiar el cliente.',
   CUSTOMER_NOT_IN_STORE: 'Ese cliente no está registrado en esta tienda. Regístralo primero en Clientes.',
+  INITIAL_NOT_CASHEA: 'Esta venta no lleva Cashea: no tiene inicial que corregir.',
+  CASHEA_NO_INITIAL: 'Esta venta no tiene inicial anotada: no hay método que corregir.',
+  INITIAL_METHOD_NOT_ALLOWED: 'Elige con qué se pagó la inicial (efectivo, Zelle, pago móvil o Punto de Venta).',
+  INITIAL_SPLIT_SAME_METHOD: 'Los dos métodos de la inicial tienen que ser distintos.',
+  INITIAL_SPLIT_MISMATCH: 'Los dos montos de la inicial tienen que ser mayores que 0 y sumar la inicial.',
 };
 
 interface SaleData {
@@ -85,6 +107,9 @@ interface SaleData {
   redemption_discount_usd: number | null;
   punto_de_venta_surcharge_usd: number | null;
   cashea_initial_usd?: number | null;
+  cashea_initial_method?: string | null;
+  cashea_initial_method_2?: string | null;
+  cashea_initial_amount_2?: number | null;
   customers?: { full_name?: string | null } | null;
   sale_items?: { quantity: number; unit_price: number }[];
 }
@@ -101,16 +126,25 @@ const num = (v: string) => (v.trim() === '' || isNaN(Number(v)) ? null : Math.ro
 const money = (v: unknown) => (v == null ? '—' : `$${Number(v).toFixed(2)}`);
 
 function showValue(field: string, v: unknown): string {
-  if (v == null || v === '') return field === 'customer_id' ? 'Consumidor final' : '—';
-  if (field === 'payment_method' || field === 'payment_method_2') return METHOD_LABEL[String(v)] ?? String(v);
+  if (v == null || v === '') {
+    if (field === 'customer_id') return 'Consumidor final';
+    if (field === 'cashea_initial_method') return 'Sin indicar';
+    if (field === 'cashea_initial_method_2') return 'No dividida';
+    return '—';
+  }
+  if (field === 'payment_method' || field === 'payment_method_2' || field === 'cashea_initial_method' || field === 'cashea_initial_method_2') {
+    return METHOD_LABEL[String(v)] ?? String(v);
+  }
   if (field === 'bcv_rate') return `Bs. ${Number(v).toFixed(2)}`;
   if (field === 'payment_ref' || field === 'customer_id') return String(v);
   return money(v);
 }
 
-function errorMessage(error: { code?: string; message?: string }): string {
+function errorMessage(error: { code?: string; message?: string }, touchesInitial: boolean): string {
   if (isMissingFunctionError(error)) return 'Falta correr db/ventas_correccion_01.sql en Supabase.';
   const msg = error.message ?? '';
+  // Con la función de antes, las claves de la inicial no existen.
+  if (touchesInitial && msg.includes('FIELD_NOT_ALLOWED')) return `Para corregir la inicial falta correr ${SQL_INICIAL} en Supabase.`;
   const code = Object.keys(ERRORS).find((k) => msg.includes(k));
   return code ? ERRORS[code] : `No se pudo corregir: ${msg}`;
 }
@@ -139,6 +173,13 @@ export default function SaleCorrectionModal({
   // Nombre de un cliente nuevo que se escribió, para confirmar la cédula.
   const [lookup, setLookup] = useState<{ doc: string; name: string | null } | null>(null);
   const [total, setTotal] = useState('');
+  // Inicial de Cashea: con qué se pagó. initialCols = false si la base todavía
+  // no tiene las columnas (db/cashea_initial_method.sql): entonces no se ofrece.
+  const [initialCols, setInitialCols] = useState(true);
+  const [iniM1, setIniM1] = useState('');
+  const [iniSplit, setIniSplit] = useState(false);
+  const [iniM2, setIniM2] = useState('');
+  const [iniAmt1, setIniAmt1] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -149,11 +190,14 @@ export default function SaleCorrectionModal({
     // arranca limpio: aquí solo se carga.
     let cancel = false;
     (async () => {
-      const { data, error } = await supabase
-        .from('sales')
-        .select('id, created_at, store_id, kind, total_amount, bcv_rate, payment_method, payment_method_2, payment_amount_1, payment_amount_2, payment_ref, customer_id, redemption_points, redemption_discount_usd, punto_de_venta_surcharge_usd, cashea_initial_usd, customers (full_name), sale_items (quantity, unit_price)')
-        .eq('id', saleId)
-        .maybeSingle();
+      const base = 'id, created_at, store_id, kind, total_amount, bcv_rate, payment_method, payment_method_2, payment_amount_1, payment_amount_2, payment_ref, customer_id, redemption_points, redemption_discount_usd, punto_de_venta_surcharge_usd, cashea_initial_usd, customers (full_name), sale_items (quantity, unit_price)';
+      const load = (cols: string) => supabase.from('sales').select(cols).eq('id', saleId).maybeSingle();
+      let { data, error } = await load(`${base}, ${INITIAL_METHOD_COLS}`);
+      let withInitial = true;
+      if (error && isMissingInitialMethodColumn(error)) {
+        withInitial = false;
+        ({ data, error } = await load(base));
+      }
       if (cancel) return;
       if (error || !data) {
         setLoadError(error ? `No se pudo cargar la venta: ${error.message}` : 'La venta ya no existe.');
@@ -169,6 +213,13 @@ export default function SaleCorrectionModal({
       setRate(String(s.bcv_rate));
       setCustomer(s.customer_id ?? '');
       setTotal(Number(s.total_amount).toFixed(2));
+      setInitialCols(withInitial);
+      setIniM1(s.cashea_initial_method ?? '');
+      setIniSplit(!!s.cashea_initial_method_2);
+      setIniM2(s.cashea_initial_method_2 ?? '');
+      setIniAmt1(s.cashea_initial_method_2 && s.cashea_initial_amount_2 != null
+        ? (casheaInitialOf(s) - Number(s.cashea_initial_amount_2)).toFixed(2)
+        : '');
 
       const { data: corr, error: corrError } = await supabase
         .from('sale_corrections')
@@ -219,6 +270,16 @@ export default function SaleCorrectionModal({
   const amt1Num = num(amt1);
   const amt2Num = split && totalNum != null && amt1Num != null ? Math.round((totalNum - amt1Num) * 100) / 100 : null;
 
+  // Inicial de Cashea. Solo se corrige el método (o los dos, si se dividió);
+  // el monto de la inicial queda como está.
+  const initial = sale ? casheaInitialOf(sale) : 0;
+  const initialEditable = isCashea && !isExchange && initialCols && initial > 0;
+  const iniAmt1Num = num(iniAmt1);
+  const iniAmt2Num = iniSplit && iniAmt1Num != null ? Math.round((initial - iniAmt1Num) * 100) / 100 : null;
+  const iniSplitInvalid = iniSplit && (iniAmt1Num == null || iniAmt1Num <= 0 || iniAmt2Num == null || iniAmt2Num <= 0);
+  // Venta de antes de que la caja anotara la inicial (cashea.ts).
+  const initialNotRecorded = !!sale && new Date(sale.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' }) < CASHEA_INITIAL_SINCE;
+
   // Lo que cambió, con el mismo criterio que el RPC.
   const changes: Record<string, unknown> = {};
   if (sale) {
@@ -229,12 +290,24 @@ export default function SaleCorrectionModal({
       changes.payment_amount_1 = amt1Num;
       changes.payment_amount_2 = amt2Num;
     }
+    if (initialEditable) {
+      const newIniM1 = iniM1 || null;
+      const newIniM2 = iniSplit ? iniM2 || null : null;
+      const newIniA2 = iniSplit ? iniAmt2Num : null;
+      const oldIniA2 = sale.cashea_initial_amount_2 != null ? Number(sale.cashea_initial_amount_2) : null;
+      if (newIniM1 !== (sale.cashea_initial_method ?? null)) changes.cashea_initial_method = newIniM1;
+      if (newIniM2 !== (sale.cashea_initial_method_2 ?? null)) changes.cashea_initial_method_2 = newIniM2;
+      if (newIniA2 !== oldIniA2) changes.cashea_initial_amount_2 = newIniA2;
+    }
     if ((ref.trim() || null) !== (sale.payment_ref ?? null)) changes.payment_ref = ref.trim() || null;
     if (!onlyRef && num(rate) !== Number(sale.bcv_rate)) changes.bcv_rate = num(rate);
     if (!lockOthers && (customer.trim() || null) !== (sale.customer_id ?? null)) changes.customer_id = customer.trim() || null;
     if (!lockOthers && totalNum !== Number(sale.total_amount)) changes.total_amount = totalNum;
   }
   const changedKeys = Object.keys(changes).filter((k) => !(k.startsWith('payment_amount') && sale && changes[k] === sale[k as keyof SaleData]));
+  const touchesInitial = INITIAL_KEYS.some((k) => k in changes);
+  // Lo que el RPC va a rechazar de la inicial, para no ofrecer el botón.
+  const initialInvalid = touchesInitial && (!iniM1 || (iniSplit && (!iniM2 || iniSplitInvalid)));
 
   async function guardar() {
     if (!sale) return;
@@ -247,7 +320,7 @@ export default function SaleCorrectionModal({
     });
     setSaving(false);
     if (error) {
-      setSaveError(errorMessage(error));
+      setSaveError(errorMessage(error, touchesInitial));
       return;
     }
     onSaved();
@@ -255,6 +328,8 @@ export default function SaleCorrectionModal({
 
   const select = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-teal-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400';
   const label = 'block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1';
+  // Montos de la inicial dividida: angostos, al lado del método.
+  const amountBox = select.replace('w-full', 'w-28 shrink-0');
 
   return (
     <Modal isOpen onClose={onClose} title="✎ Corregir venta">
@@ -267,7 +342,7 @@ export default function SaleCorrectionModal({
             {sale.payment_method_2 ? ` + ${METHOD_LABEL[sale.payment_method_2] ?? sale.payment_method_2}` : ''}
             {isExchange && <div className="mt-1 text-xs text-slate-500">Es un cambio de producto: solo se corrigen la referencia y la tasa.</div>}
             {isFiado && <div className="mt-1 text-xs text-slate-500">Es un fiado: solo se corrige la referencia. Lo demás va por los abonos.</div>}
-            {isCashea && <div className="mt-1 text-xs text-slate-500">Lleva Cashea: el método no se cambia.</div>}
+            {isCashea && <div className="mt-1 text-xs text-slate-500">Lleva Cashea: el método de la venta no se cambia; con qué se pagó la inicial, sí.</div>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -309,6 +384,76 @@ export default function SaleCorrectionModal({
                   <p className="mt-1 text-xs text-slate-500">El segundo método cubre el resto: {money(amt2Num)}</p>
                 </div>
               </>
+            )}
+
+            {isCashea && !isExchange && initialCols && (
+              <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">¿Cómo pagó la inicial? {initial > 0 && <span className="normal-case tracking-normal text-slate-700">· {money(initial)}</span>}</span>
+                  {initialEditable && (
+                    <label className="flex items-center gap-2 text-sm text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={iniSplit}
+                        onChange={(e) => {
+                          setIniSplit(e.target.checked);
+                          if (!e.target.checked) { setIniM2(''); setIniAmt1(''); }
+                        }}
+                        className="h-4 w-4 accent-teal-700"
+                      />
+                      Inicial dividida
+                    </label>
+                  )}
+                </div>
+
+                {!initialEditable ? (
+                  <p className="mt-1 text-xs text-slate-600">
+                    Esta venta no tiene inicial anotada{initialNotRecorded ? ' (antes del 7-sep la caja no la anotaba)' : ''}: no hay método que corregir.
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <div className="flex gap-2">
+                      <select
+                        className={select}
+                        value={iniM1}
+                        onChange={(e) => {
+                          setIniM1(e.target.value);
+                          if (iniM2 === e.target.value) setIniM2('');
+                        }}
+                      >
+                        {!iniM1 && <option value="" disabled>Sin indicar: elige…</option>}
+                        {CASHEA_INITIAL_METHODS.map((o) => <option key={o.value} value={o.value}>{o.icon} {o.label}</option>)}
+                      </select>
+                      {iniSplit && (
+                        <input
+                          className={amountBox}
+                          inputMode="decimal"
+                          value={iniAmt1}
+                          onChange={(e) => setIniAmt1(e.target.value)}
+                          placeholder="$ 0.00"
+                          aria-label="Monto del primer método de la inicial"
+                        />
+                      )}
+                    </div>
+                    {iniSplit && (
+                      <>
+                        <div className="flex gap-2">
+                          <select className={select} value={iniM2} onChange={(e) => setIniM2(e.target.value)}>
+                            <option value="" disabled>Segundo método…</option>
+                            {CASHEA_INITIAL_METHODS.filter((o) => o.value !== iniM1).map((o) => <option key={o.value} value={o.value}>{o.icon} {o.label}</option>)}
+                          </select>
+                          <input className={amountBox} value={iniAmt2Num != null ? iniAmt2Num.toFixed(2) : ''} readOnly disabled aria-label="Monto del segundo método de la inicial" />
+                        </div>
+                        <p className={`text-xs ${iniSplitInvalid && iniAmt1 !== '' ? 'text-red-600' : 'text-slate-500'}`}>
+                          {iniSplitInvalid && iniAmt1 !== ''
+                            ? `El monto del primer método tiene que ser mayor que $0 y menor que ${money(initial)}.`
+                            : `Escribe cuánto fue por el primer método; el segundo cubre el resto de los ${money(initial)}.`}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             <div>
@@ -365,7 +510,9 @@ export default function SaleCorrectionModal({
               value={reason}
               maxLength={300}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Ej: La cajera marcó pago móvil y el cliente pagó por Zelle."
+              placeholder={isCashea
+                ? 'Ej: La inicial se pagó en efectivo, no por pago móvil.'
+                : 'Ej: La cajera marcó pago móvil y el cliente pagó por Zelle.'}
             />
           </div>
 
@@ -378,7 +525,7 @@ export default function SaleCorrectionModal({
               <button
                 type="button"
                 onClick={guardar}
-                disabled={saving || changedKeys.length === 0 || reason.trim().length < 5}
+                disabled={saving || changedKeys.length === 0 || initialInvalid || reason.trim().length < 5}
                 className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
               >
                 {saving ? 'Guardando…' : 'Guardar corrección'}

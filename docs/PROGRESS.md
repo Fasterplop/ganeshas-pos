@@ -6,8 +6,11 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-14)
+## Estado (2026-12-15)
 
+- **Corregir venta (módulo 21): corregir con qué se pagó la inicial de Cashea.** Pedido del
+  2026-12-15. Preparado y probado en local; **falta aplicar** `db/ventas_correccion_02_inicial_cashea.sql`
+  y desplegar el front (ver «Pendiente: inicial de Cashea en Corregir venta»).
 - **Módulo 23 (Buscar venta), aprobado por el dueño el 2026-12-13:** SQL aplicado y desplegado ese
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
@@ -47,6 +50,22 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente: inicial de Cashea en Corregir venta (módulo 21)
+
+1. **Volcado de la base** antes del SQL (`respaldo-pos.ps1`, en su propia ventana). Sigue sin
+   aparecer el del 2026-12-13 (abajo).
+2. **SQL: falta aplicar** `db/ventas_correccion_02_inicial_cashea.sql`, entero, en el SQL Editor.
+   Solo reemplaza `correct_sale` (no toca tablas ni datos). Verificación: `funcion`,
+   `corrige_inicial`, `cerrada_para_anon` y `abierta_para_dueno` en true. Anotarlo en la tabla de
+   migraciones ese día.
+3. **Desplegar el front**, después del SQL. Si se despliega antes, corregir la inicial dice qué
+   archivo falta y lo demás sigue igual.
+4. **Prueba del dueño:** en Registro de Ventas, ✎ Corregir en la venta con Cashea mal anotada.
+   Arriba dice «el método de la venta no se cambia; con qué se pagó la inicial, sí». Cambiar el
+   método de la inicial (o marcar «Inicial dividida» y repartirla), escribir el motivo y guardar.
+   La fila queda «✎ Corregida» con el antes y el después, el desglose de Reportes de ese día suma
+   la inicial en el método nuevo, y Buscar venta muestra «Inicial en …» con el método nuevo.
 
 ## Pendiente del módulo 23 (Buscar venta)
 
@@ -174,6 +193,14 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-15, Corregir venta: la inicial de Cashea.** En una venta con Cashea, la ventana de
+  corrección no dejaba cambiar con qué se pagó la inicial (todo el pago salía bloqueado). Ahora se
+  corrige el método de la inicial o se divide en dos; el método de la venta y el monto de la
+  inicial siguen fijos. `correct_sale` se muda a `db/ventas_correccion_02_inicial_cashea.sql`; en
+  el 01 queda una nota. Probado en un Postgres 17 local (Docker) con el esquema del respaldo del
+  2026-12-10 y datos inventados: 37 comprobaciones, el 02 aplicado dos veces sin errores, y volver
+  a correr el 01 no toca la función (README, módulo 21). Sin probar en el navegador. Pendiente de
+  aplicar y desplegar.
 - **2026-12-14, Buscar venta con desglose.** El dueño vio la tarjeta en la tienda y pidió más
   detalle, por ejemplo cuánto se dio de inicial. Cada venta muestra ahora lo mismo que el
   historial: cédula, quién atendió, código de cada línea, descuento, canje, recargo, total en $ y
