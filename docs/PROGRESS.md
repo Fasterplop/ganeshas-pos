@@ -8,9 +8,8 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-23)
 
-- **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** programado y probado en
-  local (`f40a498`). **SQL aplicado ese mismo día; sin desplegar**, a la espera de un rato sin
-  actividad en la tienda («Pendiente del módulo 25»).
+- **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** SQL aplicado y
+  desplegado ese mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
   aprobado por el dueño el 2026-12-22:** SQL aplicado y desplegado ese mismo día. Faltan las
   pruebas en la tienda («Pendiente del módulo 24»).
@@ -22,11 +21,13 @@ propuestas ni identificadores de servicios.
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `9eec7d6`, desplegado el 2026-12-22 hacia las
-  21:45 (hora de Caracas, aprobado por Luis): módulo 24 y el botón «Cámara» de Buscar venta en el
-  teléfono. Sin cambios de dependencias. Comprobado desde fuera: `/login` 200, `/dashboard`,
-  `/buscar-venta` y `/novedades` sin sesión redirigen a `/login`, `/api/asistente` y `/api/mcp`
-  (POST) sin sesión dan 401, y la tienda en línea responde 200. Antes: `893f39e` (2026-12-15,
+- **Producción:** `pos.ganeshastores.com`, commit `4e8124e`, desplegado el 2026-12-23 hacia las
+  14:34 (hora de Caracas, aprobado por Luis): módulo 25, Crediagro en la caja. Sin cambios de
+  dependencias. Comprobado desde fuera: `/login` 200, `/dashboard`, `/pos`, `/buscar-venta`,
+  `/novedades`, `/users`, `/finanzas/cashea` y `/finanzas/crediagro` sin sesión redirigen a
+  `/login`, `/api/asistente` y `/api/mcp` (POST) sin sesión dan 401, `/crediagro.png` es el del
+  repo y la tienda en línea responde 200. Antes: `9eec7d6` (2026-12-22, 21:45): módulo 24 y el botón
+  «Cámara» de Buscar venta en el teléfono. Antes: `893f39e` (2026-12-15,
   21:20): Corregir venta corrige con qué se pagó la inicial de Cashea. Antes: `9e3b359` (2026-12-14, 22:43, a
   pedido de Luis): Buscar venta con el desglose de cada venta. Antes:
   `107cc66` (2026-12-14, 9:51, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
@@ -65,11 +66,9 @@ propuestas ni identificadores de servicios.
 
 1. **Volcado de la base antes del SQL:** Luis decidió el 2026-12-23 usar el de la víspera
    (`20261222-1925`). Es de antes del SQL del módulo 24 y no tiene las ventas del 23.
-2. **SQL: los tres aplicados el 2026-12-23**, con su verificación en la tabla de migraciones. El POS
-   desplegado (`9eec7d6`) sigue funcionando con ellos: el botón no sale hasta desplegar.
-3. **Desplegar `f40a498`: pendiente.** El 2026-12-23 Luis lo dejó para después porque la tienda
-   estaba usando el POS. Hace falta su aprobación en el momento. Las tiendas recargan la página una
-   vez.
+2. **SQL: los tres aplicados el 2026-12-23**, con su verificación en la tabla de migraciones.
+3. **Desplegado el 2026-12-23 hacia las 14:34** (`4e8124e`, aprobado por Luis). Las tiendas recargan
+   la página una vez.
 4. **Pruebas en la tienda:**
    - Con una cajera: una venta real con Crediagro, con su inicial y con qué se pagó. Al lado, una
      con Cashea, como siempre.
