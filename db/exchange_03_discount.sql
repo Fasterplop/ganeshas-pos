@@ -1,5 +1,50 @@
 -- ============================================================================
--- Cambios de producto (3): descuento manual sobre la diferencia.
+-- Cambios de producto (3): descuento manual sobre la diferencia, y cambios en
+-- los que sobra dinero (2026-12-22).
+--
+-- ----------------------------------------------------------------------------
+-- 2026-12-22 · EL CAMBIO SE TERMINA AUNQUE SOBRE DINERO (módulo 24)
+--
+-- POR QUÉ (pedido del dueño): si lo nuevo valía menos que lo devuelto, aunque
+-- fuera por un dólar, el cambio se rechazaba (EXCHANGE_NEGATIVE) y había que
+-- agregar productos. Ahora se puede terminar: lo que sobra QUEDA PARA LA
+-- TIENDA. No se devuelve dinero ni se acredita nada al cliente.
+--
+-- QUÉ CREA O CAMBIA:
+--   1. Columna sales.exchange_leftover_usd (default 0): lo que sobró en un
+--      cambio. La leen Novedades (el aviso al dueño), el historial y Buscar
+--      venta. sales ya tiene sus políticas: no hace falta ninguna nueva.
+--   2. Parámetro 11 de register_exchange: p_leftover_usd numeric DEFAULT 0, el
+--      sobrante que la cajera vio y aceptó en la pantalla. Tiene que coincidir
+--      con el que calcula el servidor (si no, TOTAL_MISMATCH). Sin mandarlo, un
+--      cambio en el que sobra se rechaza como siempre (EXCHANGE_NEGATIVE): así
+--      un POS sin actualizar no deja dinero para la tienda sin decirlo.
+--
+-- QUÉ NO CAMBIA:
+--   * total_amount del cambio sigue siendo lo cobrado: 0, con método 'cambio'.
+--     Lo que sobró ya se cobró en la venta original; sumarlo otra vez contaría
+--     dos veces el mismo dinero. Reportes, Finanzas, puntos y la anulación
+--     quedan igual.
+--   * La fórmula del crédito (paso 3). Con sobrante da más de 1 y ya está
+--     acotada a 1: lo que se lleve el cliente vale después su precio.
+--   * Con sobrante no hay diferencia que descontar ni que pagar con puntos: un
+--     descuento da INVALID_DISCOUNT y un canje, INVALID_REDEMPTION.
+--   * Hay que llevarse al menos un producto (NEW_ITEMS_REQUIRED).
+--   * Quién puede: dueño, cajero y vendedor, como cualquier cambio.
+--
+-- CÓMO APLICAR: el archivo ENTERO en el SQL Editor, con las tiendas cerradas y
+-- después de un respaldo. Pide un candado breve sobre sales; el lock_timeout
+-- hace que se rinda en vez de encolar la caja. Se puede volver a correr. Va
+-- antes que el front; el POS que ya está desplegado sigue funcionando.
+--
+-- PARA VOLVER ATRÁS: no hace falta tocar la base. Sin p_leftover_usd la función
+-- hace lo de antes: basta con desplegar el front anterior. Para quitarla del
+-- todo: DROP de la firma de 11 parámetros y correr este archivo como estaba en
+-- el commit 2d2488e (git show 2d2488e:db/exchange_03_discount.sql). La columna
+-- se puede dejar.
+-- ----------------------------------------------------------------------------
+--
+-- Lo que sigue es la historia del descuento (la versión anterior del archivo).
 --
 -- POR QUÉ: en una venta del POS el cajero puede aplicar un descuento manual;
 -- en un cambio de producto no había forma. register_exchange recalcula el
@@ -18,13 +63,13 @@
 --      en USD (el porcentaje lo convierte la pantalla). Se resta de la
 --      diferencia ANTES del canje de puntos y del recargo de Punto de Venta,
 --      el mismo orden que usa el POS. No puede ser negativo ni mayor que la
---      diferencia (INVALID_DISCOUNT): un cambio nunca queda a favor del
---      cliente. Con 0 —o sin mandarlo— la función hace lo mismo de siempre.
+--      diferencia (INVALID_DISCOUNT): el descuento nunca deja el cambio a
+--      favor del cliente. Con 0 —o sin mandarlo— la función hace lo mismo de siempre.
 --
 --   2. El descuento NO se guarda en una columna. Queda implícito en
 --      total_amount, igual que el descuento manual de una venta del POS:
 --      descuento = Σ subtotal - (total - recargo PDV + canje).
---      Por eso este archivo no toca ninguna tabla.
+--      Por eso el descuento no necesitó ninguna columna.
 --
 --   3. Fórmula del crédito (paso 3). Antes:
 --        r = (total - recargo + canje) / Σ subtotal de TODAS las líneas
@@ -64,8 +109,8 @@
 -- despliega ANTES de aplicar este archivo (pedir un descuento avisa que falta
 -- la migración; un cambio sin descuento se registra normal).
 --
--- PARA VOLVER ATRÁS:
---   DROP FUNCTION public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric, numeric);
+-- PARA VOLVER ATRÁS A ANTES DEL DESCUENTO:
+--   DROP FUNCTION public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric, numeric, numeric);
 --   y después correr la versión anterior, que se saca del historial con
 --     git show 427b5f8:db/role_consulta_02_rpc.sql      (su sección 3)
 --   (Si ya se registraron cambios con descuento, la fórmula vieja del crédito
@@ -80,7 +125,7 @@
 --   NOT_AUTHORIZED, NOT_AUTHORIZED_STORE, SALE_NOT_FOUND, INVALID_RATE,
 --   RETURNS_REQUIRED, NEW_ITEMS_REQUIRED, RETURN_LINE_NOT_FOUND,
 --   RETURN_LINE_NOT_RETURNABLE, INVALID_QUANTITY, RETURN_EXCEEDS,
---   PRODUCT_NOT_FOUND, EXCHANGE_NEGATIVE, INVALID_DISCOUNT,
+--   PRODUCT_NOT_FOUND, EXCHANGE_NEGATIVE, INVALID_LEFTOVER, INVALID_DISCOUNT,
 --   NO_CUSTOMER_FOR_POINTS, INVALID_REDEMPTION, INSUFFICIENT_POINTS (de
 --   redeem_points_global), INVALID_PAYMENT_METHOD, TOTAL_MISMATCH.
 --
@@ -88,10 +133,21 @@
 -- db/scanner_03_offers.sql (effective_product_price) y
 -- db/role_consulta_02_rpc.sql (redeem_points_global).
 --
--- Aplicar en el SQL Editor de Supabase. No toca tablas ni datos.
+-- Aplicar en el SQL Editor de Supabase. Agrega una columna a sales; no cambia
+-- ningún dato.
 -- ============================================================================
 
+SET lock_timeout = '5s';
+
+-- Lo que sobró en un cambio y quedó para la tienda. 0 en toda venta y en todo
+-- cambio sin sobrante.
+ALTER TABLE public.sales
+  ADD COLUMN IF NOT EXISTS exchange_leftover_usd numeric NOT NULL DEFAULT 0
+  CONSTRAINT sales_exchange_leftover_check CHECK (exchange_leftover_usd >= 0);
+
+-- Las firmas anteriores: 9 parámetros (sin descuento) y 10 (sin sobrante).
 DROP FUNCTION IF EXISTS public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric);
+DROP FUNCTION IF EXISTS public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric, numeric);
 
 CREATE OR REPLACE FUNCTION public.register_exchange(
   p_source_sale_id      uuid,
@@ -103,7 +159,8 @@ CREATE OR REPLACE FUNCTION public.register_exchange(
   p_redeem_points       integer,  -- 0 = sin canje; múltiplo de points_per_block
   p_expected_total      numeric,  -- lo que el cajero vio en pantalla
   p_bcv_rate            numeric,
-  p_discount_usd        numeric DEFAULT 0  -- descuento manual sobre la diferencia, en USD (0 = sin descuento)
+  p_discount_usd        numeric DEFAULT 0, -- descuento manual sobre la diferencia, en USD (0 = sin descuento)
+  p_leftover_usd        numeric DEFAULT 0  -- lo que sobra y queda para la tienda, como lo vio el cajero (0 = no sobra)
 ) RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -127,6 +184,8 @@ DECLARE
   v_is_active       boolean;
   v_new_total       numeric := 0;
   v_diff            numeric;
+  v_leftover_seen   numeric;
+  v_leftover        numeric := 0;
   v_discount        numeric := 0;
   v_ppb             integer;
   v_dpb             numeric;
@@ -267,10 +326,27 @@ BEGIN
     v_new_total := v_new_total + v_price * v_new.quantity;
   END LOOP;
 
-  -- 6. Diferencia: nunca a favor del cliente.
+  -- 6. Diferencia. Si lo nuevo vale menos que lo devuelto, lo que sobra queda
+  --    para la tienda, pero solo si el cajero lo vio y lo aceptó: manda el
+  --    monto en p_leftover_usd y tiene que ser el mismo que se calcula acá. De
+  --    acá en adelante la diferencia es 0: no se cobra nada, y un descuento o
+  --    un canje caen solos en INVALID_DISCOUNT / INVALID_REDEMPTION.
   v_diff := ROUND(v_new_total - v_credit_total, 2);
+  v_leftover_seen := ROUND(COALESCE(p_leftover_usd, 0), 2);
+  IF v_leftover_seen < 0 THEN
+    RAISE EXCEPTION 'INVALID_LEFTOVER';
+  END IF;
   IF v_diff < 0 THEN
-    RAISE EXCEPTION 'EXCHANGE_NEGATIVE';
+    IF v_leftover_seen = 0 THEN
+      RAISE EXCEPTION 'EXCHANGE_NEGATIVE';
+    END IF;
+    v_leftover := -v_diff;
+    v_diff     := 0;
+  END IF;
+  -- También cubre el caso contrario: el cajero vio un sobrante y ya no lo hay
+  -- (cambió un precio mientras registraba).
+  IF ABS(v_leftover - v_leftover_seen) > 0.01 THEN
+    RAISE EXCEPTION 'TOTAL_MISMATCH';
   END IF;
 
   -- 6b. Descuento manual sobre la diferencia (opcional). Llega como monto en
@@ -337,13 +413,13 @@ BEGIN
     store_id, cashier_id, customer_id, total_amount, bcv_rate,
     payment_method, payment_ref,
     redemption_discount_usd, redemption_points, punto_de_venta_surcharge_usd,
-    kind, exchange_of_sale_id
+    kind, exchange_of_sale_id, exchange_leftover_usd
   ) VALUES (
     v_sale.store_id, auth.uid(), v_sale.customer_id, v_total, p_bcv_rate,
     v_method::public.payment_method_type,
     NULLIF(trim(COALESCE(p_payment_ref, '')), ''),
     v_redemption_usd, COALESCE(p_redeem_points, 0), v_surcharge,
-    'exchange', v_sale.id
+    'exchange', v_sale.id, v_leftover
   ) RETURNING id INTO v_exchange_id;
 
   -- Líneas devueltas (cantidad negativa, crédito prorrateado, enlace a la línea origen).
@@ -411,7 +487,7 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric, numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.register_exchange(uuid, jsonb, jsonb, text, text, boolean, integer, numeric, numeric, numeric, numeric) TO authenticated;
 
 -- PostgREST guarda las firmas en caché: que la recargue ya.
 NOTIFY pgrst, 'reload schema';
@@ -419,7 +495,10 @@ NOTIFY pgrst, 'reload schema';
 -- ============================================================================
 -- VERIFICACIÓN. Tiene que devolver:
 --   versiones_de_la_funcion      = 1   (2 = quedaron las dos firmas vivas)
---   parametros                   = 10
+--   parametros                   = 11
+--   columna_sobrante             = true
+--   valida_sobrante              = true
+--   cambios_con_sobrante         = 0   (la primera vez; después, los que haya)
 --   valida_descuento             = true
 --   exige_caja_o_dueno           = true   (la lista de roles que cobran)
 --   usa_precio_efectivo          = 2
@@ -438,6 +517,19 @@ SELECT jsonb_pretty(jsonb_build_object(
   'parametros', (
     SELECT MAX(p.pronargs) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'register_exchange'
+  ),
+  'columna_sobrante', EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'sales'
+       AND column_name = 'exchange_leftover_usd'
+  ),
+  'valida_sobrante', (
+    SELECT bool_and(p.prosrc LIKE '%INVALID_LEFTOVER%' AND p.prosrc LIKE '%exchange_leftover_usd%')
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'register_exchange'
+  ),
+  'cambios_con_sobrante', (
+    SELECT COUNT(*) FROM public.sales WHERE exchange_leftover_usd > 0
   ),
   'valida_descuento', (
     SELECT bool_and(p.prosrc LIKE '%INVALID_DISCOUNT%')

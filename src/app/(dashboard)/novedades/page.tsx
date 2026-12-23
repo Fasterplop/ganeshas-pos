@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, ArrowUpDown, TrendingDown, TrendingUp, Truck } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpDown, Repeat, TrendingDown, TrendingUp, Truck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatVariant } from '@/lib/productVariant';
 import {
@@ -9,12 +9,13 @@ import {
   fetchNovedadesSeenAt,
   markNovedadesSeen,
   priceDirection,
+  type CambioLinea,
   type Novedad,
 } from '@/lib/novedades';
 
-type Filter = 'all' | 'price' | 'transfer' | 'traslado';
+type Filter = 'all' | 'price' | 'transfer' | 'traslado' | 'exchange';
 
-const FILTER_LABEL: Record<Filter, string> = { all: 'Todo', price: 'Precios', transfer: 'Transferencias', traslado: 'Traslados' };
+const FILTER_LABEL: Record<Filter, string> = { all: 'Todo', price: 'Precios', transfer: 'Transferencias', traslado: 'Traslados', exchange: 'Cambios' };
 
 // Etiqueta de cada hecho de un traslado (src/lib/novedades.ts).
 const TRASLADO_LABEL = { enviado: 'Traslado', incompleto: 'Falta algo', deshecho: 'Traslado deshecho' } as const;
@@ -32,6 +33,13 @@ const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
 const fmtDiff = (diff: number, pct: number) => `${sign(diff)}${fmtUSD(Math.abs(diff))} · ${sign(pct)}${Math.abs(pct)} %`;
 // "$20.00 a $25.00", o un solo precio si todas las variantes tenían el mismo.
 const fmtRange = (min: number, max: number) => (min === max ? fmtUSD(min) : `${fmtUSD(min)} a ${fmtUSD(max)}`);
+
+// «Jean Mom Azul · 28 ($32.00)» o, si son varios, «3 artículos ($31.00)».
+const resumenLineas = (lines: CambioLinea[] = []) => {
+  const units = lines.reduce((a, l) => a + l.quantity, 0);
+  const total = fmtUSD(lines.reduce((a, l) => a + l.amount, 0));
+  return lines.length === 1 && units === 1 ? `${lines[0].name} (${total})` : `${units} artículos (${total})`;
+};
 
 const fmtWhen = (iso: string) =>
   new Date(iso).toLocaleString('es-VE', {
@@ -100,7 +108,7 @@ export default function NovedadesPage() {
               </span>
             )}
           </h1>
-          <p className="text-sm text-slate-500">Cambios de precio, transferencias y traslados entre tiendas hechos por el equipo, con su motivo.</p>
+          <p className="text-sm text-slate-500">Lo que hizo el equipo: cambios de precio, transferencias y traslados entre tiendas, y cambios de producto en los que sobró dinero.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {(Object.keys(FILTER_LABEL) as Filter[]).map(f => (
@@ -139,7 +147,9 @@ export default function NovedadesPage() {
                 ? 'No hay transferencias del equipo.'
                 : filter === 'traslado'
                   ? 'No hay traslados del equipo.'
-                  : 'No hay novedades todavía.'}
+                  : filter === 'exchange'
+                    ? 'No hay cambios de producto en los que haya sobrado dinero.'
+                    : 'No hay novedades todavía.'}
           </p>
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -153,15 +163,26 @@ export default function NovedadesPage() {
                 <li key={r.id} className={`flex gap-3 p-4 ${fresh ? '' : 'opacity-70'}`}>
                   <span
                     className={`shrink-0 w-9 h-9 rounded-lg flex items-center justify-center ${
-                      r.kind === 'price' ? PRICE_ICON_CLASS[dir] : r.kind === 'traslado' ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700'
+                      r.kind === 'price' ? PRICE_ICON_CLASS[dir] : r.kind === 'exchange' ? 'bg-amber-50 text-amber-700' : r.kind === 'traslado' ? 'bg-indigo-50 text-indigo-700' : 'bg-teal-50 text-teal-700'
                     }`}
                   >
                     {r.kind === 'price'
                       ? (dir === 'down' ? <TrendingDown size={18} /> : dir === 'mixed' ? <ArrowUpDown size={18} /> : <TrendingUp size={18} />)
-                      : r.kind === 'traslado' ? <Truck size={18} /> : <ArrowLeftRight size={18} />}
+                      : r.kind === 'exchange' ? <Repeat size={18} /> : r.kind === 'traslado' ? <Truck size={18} /> : <ArrowLeftRight size={18} />}
                   </span>
                   <div className="flex-1 min-w-0">
-                    {r.kind === 'traslado' ? (
+                    {r.kind === 'exchange' ? (
+                      <>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Cambio con sobrante</span>
+                          <span className="font-bold text-slate-800">{fmtUSD(r.leftover ?? 0)} quedó para la tienda</span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-700">
+                          {r.customer || 'Un cliente sin registrar'} devolvió {resumenLineas(r.returned)} y se llevó {resumenLineas(r.delivered)}
+                          <span className="text-slate-500"> · {storeName(r.storeId)}</span>
+                        </p>
+                      </>
+                    ) : r.kind === 'traslado' ? (
                       <>
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${

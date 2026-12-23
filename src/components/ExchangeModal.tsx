@@ -30,8 +30,12 @@ import { ilikeWords } from '@/lib/search';
 //     está elegida). Desde el POS llega sin él y primero busca la venta por la
 //     cédula del cliente en la tienda activa.
 //   - Todo el registro lo hace el RPC register_exchange en una sola
-//     transacción (db/exchange_02_schema_and_rpc.sql); acá solo se arma la
-//     solicitud y se previsualizan los montos.
+//     transacción (db/exchange_03_discount.sql); acá solo se arma la solicitud
+//     y se previsualizan los montos.
+//   - Si lo nuevo vale menos que lo devuelto, lo que sobra queda para la tienda
+//     (pedido del dueño, 2026-12-22): se avisa cuánto es y el cambio se puede
+//     terminar. No se devuelve dinero ni se acredita, y el dueño lo ve en
+//     Novedades.
 // ============================================================================
 
 interface SourceLine {
@@ -129,6 +133,8 @@ const PRODUCT_SELECT_PRICED = 'id, name, price, talla, color, sku_barcode, owner
 const MIGRATION_MISSING = 'La base de datos aún no tiene la migración de cambios (aplicar db/exchange_02_schema_and_rpc.sql).';
 const DISCOUNT_MIGRATION_MISSING = 'La base de datos aún no acepta descuentos en los cambios (aplicar db/exchange_03_discount.sql). Quita el descuento para registrar el cambio.';
 
+const LEFTOVER_MIGRATION_MISSING = 'La base de datos aún no permite terminar un cambio en el que sobra dinero (aplicar db/exchange_03_discount.sql). Mientras tanto, agrega productos hasta igualar el crédito.';
+
 export default function ExchangeModal({ isOpen, onClose, initialSaleId, onDone }: Props) {
   // Cerrado no se monta el cuerpo: cada apertura arranca con estado limpio sin
   // tener que resetearlo en un efecto.
@@ -175,7 +181,7 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
-  const [doneSummary, setDoneSummary] = useState<{ total: number; points: number; discount: number } | null>(null);
+  const [doneSummary, setDoneSummary] = useState<{ total: number; points: number; discount: number; leftover: number } | null>(null);
 
   // Configuración de lealtad de la tienda activa (fallback 10/10, como el POS).
   useEffect(() => {
@@ -450,11 +456,17 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
   const returnedUnits = returnableLines.reduce((acc, l) => acc + (returnQty[l.id] || 0), 0);
   const newTotal = round2(newItems.reduce((acc, i) => acc + priceOf(i.product) * i.quantity, 0));
   const diff = round2(newTotal - creditTotal);
+  // Lo que sobra cuando lo nuevo vale menos que lo devuelto: queda para la
+  // tienda. Se manda al RPC (p_leftover_usd), que exige que sea el mismo que él
+  // calcula. Lo que se cobra parte de 0: con sobrante no hay diferencia que
+  // descontar, pagar con puntos ni cobrar.
+  const leftover = diff < 0 && returnedUnits > 0 && newItems.length > 0 ? round2(-diff) : 0;
+  const diffToPay = Math.max(0, diff);
 
   // Descuento manual sobre la diferencia. Va ANTES del canje de puntos y del
   // recargo de Punto de Venta, en el mismo orden que el POS y que el RPC.
   const discountUsd = exchangeDiscountUsd(diff, discountType, discountValue);
-  const diffAfterDiscount = round2(diff - discountUsd);
+  const diffAfterDiscount = round2(diffToPay - discountUsd);
   // El cajero pidió más que la diferencia: se aplica el tope y se le avisa.
   const discountOverMax = diff > 0 && (
     (discountType === 'percent' && Number(discountValue) > 100)
@@ -476,7 +488,7 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
 
   const storeMismatch = !!(sale && currentStore && sale.store_id !== currentStore.id);
   const canConfirm = !!sale && !storeMismatch && returnedUnits > 0 && newItems.length > 0
-    && diff >= 0 && (total === 0 || !!paymentMethod) && !submitting && bcvRate > 0;
+    && (total === 0 || !!paymentMethod) && !submitting && bcvRate > 0;
 
   // --- Confirmar ---------------------------------------------------------------
   const handleConfirm = async () => {
@@ -502,19 +514,23 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
       // Solo viaja si hay descuento: sin él la llamada es la de siempre y
       // funciona también si db/exchange_03_discount.sql aún no se aplicó.
       ...(discountUsd > 0 ? { p_discount_usd: discountUsd } : {}),
+      // Igual con lo que sobra (mismo archivo, módulo 24).
+      ...(leftover > 0 ? { p_leftover_usd: leftover } : {}),
     });
 
     if (rpcError) {
-      setError(discountUsd > 0 && isMissingFunctionError(rpcError)
-        ? DISCOUNT_MIGRATION_MISSING
-        : exchangeErrorMessage(rpcError));
+      setError(isMissingFunctionError(rpcError) && leftover > 0
+        ? LEFTOVER_MIGRATION_MISSING
+        : isMissingFunctionError(rpcError) && discountUsd > 0
+          ? DISCOUNT_MIGRATION_MISSING
+          : exchangeErrorMessage(rpcError));
       setSubmitting(false);
       return;
     }
 
     const id = data as unknown as string;
     setDoneId(id);
-    setDoneSummary({ total, points: pointsEarned, discount: discountUsd });
+    setDoneSummary({ total, points: pointsEarned, discount: discountUsd, leftover });
     setSubmitting(false);
   };
 
@@ -543,9 +559,11 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
           <p className="text-slate-600 text-lg">
             {doneSummary.total > 0
               ? <>Cobrado: <strong>${doneSummary.total.toFixed(2)}</strong> (Bs. {(doneSummary.total * bcvRate).toFixed(2)})</>
-              : doneSummary.discount > 0
-                ? 'La diferencia quedó cubierta con el descuento: no se cobró nada.'
-                : 'Sin diferencia: no se cobró nada.'}
+              : doneSummary.leftover > 0
+                ? <>No se cobró nada. <strong>${doneSummary.leftover.toFixed(2)}</strong> quedó para la tienda.</>
+                : doneSummary.discount > 0
+                  ? 'La diferencia quedó cubierta con el descuento: no se cobró nada.'
+                  : 'Sin diferencia: no se cobró nada.'}
           </p>
           {doneSummary.discount > 0 && (
             <p className="text-slate-600 mt-1">Descuento aplicado: <strong>−${doneSummary.discount.toFixed(2)}</strong></p>
@@ -797,15 +815,20 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
             <div className="border border-slate-200 rounded-lg p-3 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-slate-600">Crédito por devolución ({returnedUnits} {returnedUnits === 1 ? 'artículo' : 'artículos'})</span><span className="font-semibold text-amber-700">−${creditTotal.toFixed(2)}</span></div>
               <div className="flex justify-between"><span className="text-slate-600">Productos nuevos</span><span className="font-semibold text-slate-800">${newTotal.toFixed(2)}</span></div>
-              <div className="flex justify-between border-t border-slate-100 pt-1"><span className="font-bold text-slate-800">Diferencia</span><span className={`font-bold ${diff < 0 ? 'text-red-600' : 'text-slate-800'}`}>${diff.toFixed(2)}</span></div>
+              {leftover > 0 ? (
+                <div className="flex justify-between border-t border-slate-100 pt-1"><span className="font-bold text-slate-800">Sobra</span><span className="font-bold text-amber-700">${leftover.toFixed(2)}</span></div>
+              ) : (
+                <div className="flex justify-between border-t border-slate-100 pt-1"><span className="font-bold text-slate-800">Diferencia</span><span className="font-bold text-slate-800">${diffToPay.toFixed(2)}</span></div>
+              )}
               {discountUsd > 0 && (
                 <div className="flex justify-between"><span className="text-slate-600">Descuento</span><span className="font-semibold text-teal-700">−${discountUsd.toFixed(2)}</span></div>
               )}
             </div>
 
-            {diff < 0 && returnedUnits > 0 && newItems.length > 0 && (
-              <div className="mt-2 bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm font-medium">
-                Queda ${Math.abs(diff).toFixed(2)} a favor del cliente. No se devuelve dinero ni se acredita: agrega más productos hasta igualar o superar el crédito.
+            {leftover > 0 && (
+              <div className="mt-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3 text-sm font-medium">
+                <strong className="block text-base">✓ ${leftover.toFixed(2)} queda para la tienda.</strong>
+                No se le devuelve dinero al cliente. Puedes confirmar el cambio.
               </div>
             )}
 
@@ -919,7 +942,11 @@ function ExchangeModalBody({ onClose, initialSaleId, onDone }: Omit<Props, 'isOp
                 </>
               ) : (
                 <p className="text-xl font-bold">
-                  {discountUsd > 0 ? 'Diferencia cubierta con el descuento: no se cobra nada' : 'Sin diferencia: no se cobra nada'}
+                  {leftover > 0
+                    ? `No se cobra nada: $${leftover.toFixed(2)} queda para la tienda`
+                    : discountUsd > 0
+                      ? 'Diferencia cubierta con el descuento: no se cobra nada'
+                      : 'Sin diferencia: no se cobra nada'}
                 </p>
               )}
               {sale.customer_id && (

@@ -32,13 +32,28 @@ export const isExchange = (sale: { kind?: unknown } | null | undefined): boolean
   sale?.kind === 'exchange';
 
 /**
+ * Lo que sobró en un cambio ya registrado (lo nuevo valía menos que lo
+ * devuelto) y quedó para la tienda: sales.exchange_leftover_usd
+ * (db/exchange_03_discount.sql, módulo 24). No es dinero que entró ese día: ya
+ * se cobró en la venta original, por eso nunca se suma a los totales. 0 en una
+ * venta normal, en un cambio sin sobrante y si falta la columna.
+ */
+export const leftoverOf = (sale: { exchange_leftover_usd?: unknown } | null | undefined): number =>
+  Math.max(0, Number(sale?.exchange_leftover_usd) || 0);
+
+/** ¿La base todavía no tiene la columna del sobrante? */
+export const isMissingLeftoverColumn = (error: { code?: string; message?: string } | null | undefined): boolean =>
+  isMissingColumnError(error, 'exchange_leftover_usd');
+
+/**
  * r = (total − recargo PDV + canje + crédito de las líneas devueltas)
  *     / Σ subtotal de las líneas positivas, acotado a [0, 1].
  * Es la fracción del precio de lista que el cliente realmente pagó tras el
  * descuento manual de la venta (el canje de puntos NO reduce el crédito).
  * Una venta normal no tiene líneas devueltas: queda (total − recargo + canje)
  * / Σ subtotal. Un cambio sin descuento da 1; con descuento, (nuevos −
- * descuento) / nuevos. Sin líneas positivas vale 1. Misma fórmula que el RPC
+ * descuento) / nuevos; uno en el que sobró dinero da más de 1 y se acota: lo
+ * que se llevó vale su precio. Sin líneas positivas vale 1. Misma fórmula que el RPC
  * (db/exchange_03_discount.sql): si se toca una hay que tocar la otra.
  */
 export function creditRatio(
@@ -68,8 +83,8 @@ export type ExchangeDiscountType = 'none' | 'percent' | 'fixed';
 
 /**
  * Monto en USD del descuento que escribió el cajero, acotado a [0, diferencia]:
- * un cambio nunca queda a favor del cliente. Es el número que se le manda al
- * RPC (p_discount_usd), que lo vuelve a validar.
+ * el descuento nunca deja el cambio a favor del cliente. Es el número que se le
+ * manda al RPC (p_discount_usd), que lo vuelve a validar.
  */
 export function exchangeDiscountUsd(diff: number, type: ExchangeDiscountType, value: string): number {
   if (diff <= 0 || type === 'none' || value.trim() === '' || isNaN(Number(value))) return 0;
@@ -125,6 +140,7 @@ export const EXCHANGE_ERRORS: Record<string, string> = {
   RETURN_EXCEEDS: 'Se intenta devolver más unidades de las que quedan en la venta. Refresca e intenta de nuevo.',
   PRODUCT_NOT_FOUND: 'Uno de los productos nuevos no existe o está inactivo.',
   EXCHANGE_NEGATIVE: 'La diferencia queda a favor del cliente. No se devuelve dinero: agrega más productos.',
+  INVALID_LEFTOVER: 'El monto que sobra no es válido. Cierra el cambio y vuelve a empezar.',
   INVALID_DISCOUNT: 'El descuento no es válido: no puede ser mayor que la diferencia.',
   NO_CUSTOMER_FOR_POINTS: 'Para canjear puntos la venta debe tener un cliente con cédula.',
   INVALID_REDEMPTION: 'El canje de puntos no es válido para esta diferencia.',

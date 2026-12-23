@@ -12,8 +12,10 @@
 // Novedades junta, para el dueño, esos cambios, las transferencias entre
 // tiendas que hicieron otros (`stock_transfers`, cuya nota es el motivo) y los
 // traslados (`store_shipments`, db/traslados_01.sql): los envíos de las
-// cajeras, cada «Falta algo» y lo que se deshizo. Lo "nuevo" es lo posterior a
-// profiles.novedades_seen_at.
+// cajeras, cada «Falta algo» y lo que se deshizo. También los cambios de
+// producto en los que sobró dinero y quedó para la tienda
+// (sales.exchange_leftover_usd, db/exchange_03_discount.sql). Lo "nuevo" es lo
+// posterior a profiles.novedades_seen_at.
 //
 // Sin el SQL aplicado todo degrada: la lista sale vacía, el contador en 0 y
 // subir un precio avisa qué archivo falta correr.
@@ -60,7 +62,7 @@ export async function raiseProductPrice(
 
 // --- Novedades ----------------------------------------------------------------
 
-export type NovedadKind = 'price' | 'transfer' | 'traslado';
+export type NovedadKind = 'price' | 'transfer' | 'traslado' | 'exchange';
 
 /**
  * Hacia dónde fue un cambio de precio: 'mixed' cuando el 💲 de un modelo subió
@@ -119,6 +121,19 @@ export interface Novedad {
   missing?: number;
   /** Las piezas del envío; en «Falta algo», solo las que faltaron. */
   items?: TrasladoItem[];
+  // Cambio de producto en el que sobró dinero
+  leftover?: number;
+  storeId?: string;
+  customer?: string | null;
+  returned?: CambioLinea[];
+  delivered?: CambioLinea[];
+}
+
+/** Una línea de un cambio: lo devuelto (con su crédito) o lo que se llevó. */
+export interface CambioLinea {
+  name: string;
+  quantity: number;
+  amount: number;
 }
 
 type ProductEmbed = { name: string; sku_barcode: string; talla: string | null; color: string | null } | null;
@@ -147,14 +162,14 @@ async function fetchPriceRows(supabase: SupabaseClient) {
 }
 
 /**
- * Lo último de las tres fuentes, mezclado del más reciente al más antiguo. Lo
+ * Lo último de las cuatro fuentes, mezclado del más reciente al más antiguo. Lo
  * que hizo el propio dueño no entra: no es novedad para él.
  */
 export async function fetchNovedades(
   supabase: SupabaseClient,
   ownerId: string,
 ): Promise<{ rows: Novedad[]; error: string | null }> {
-  const [prices, transfers, shipments] = await Promise.all([
+  const [prices, transfers, shipments, leftovers] = await Promise.all([
     fetchPriceRows(supabase),
     supabase
       .from('stock_transfers')
@@ -171,6 +186,17 @@ export async function fetchNovedades(
           'undoer:profiles!store_shipments_undoer_fkey (full_name), ' +
           'store_shipment_items (sort, quantity, missing, size, product:products!store_shipment_items_product_fkey (name, sku_barcode, talla, color))',
       )
+      .order('created_at', { ascending: false })
+      .limit(LIMIT),
+    // Sin la columna (db/exchange_03_discount.sql sin aplicar) da error: se ignora abajo.
+    supabase
+      .from('sales')
+      .select(
+        'id, created_at, store_id, exchange_leftover_usd, customers (full_name), profiles (full_name), ' +
+          'sale_items (quantity, subtotal, custom_name, products (name, talla))',
+      )
+      .gt('exchange_leftover_usd', 0)
+      .neq('cashier_id', ownerId)
       .order('created_at', { ascending: false })
       .limit(LIMIT),
   ]);
@@ -322,6 +348,39 @@ export async function fetchNovedades(
       }
     }
   }
+  if (leftovers.error) {
+    if (!isMissingColumnError(leftovers.error, 'exchange_leftover_usd')) {
+      console.warn('[novedades] no se pudieron leer los cambios con sobrante:', leftovers.error.message);
+    }
+  } else {
+    for (const raw of leftovers.data ?? []) {
+      const s = raw as unknown as {
+        id: string; created_at: string; store_id: string; exchange_leftover_usd: number;
+        customers: { full_name: string } | null; profiles: { full_name: string } | null;
+        sale_items: { quantity: number; subtotal: number; custom_name: string | null; products: { name: string; talla: string | null } | null }[] | null;
+      };
+      const lines: CambioLinea[] = (s.sale_items ?? []).map(it => ({
+        name: [it.custom_name || it.products?.name || 'Producto', it.products?.talla?.trim()].filter(Boolean).join(' · '),
+        quantity: Number(it.quantity) || 0,
+        amount: Math.abs(Number(it.subtotal) || 0),
+      }));
+      rows.push({
+        id: `x-${s.id}`,
+        kind: 'exchange',
+        created_at: s.created_at,
+        who: s.profiles?.full_name ?? 'Desconocido',
+        productName: '',
+        sku: '',
+        talla: null,
+        color: null,
+        leftover: Number(s.exchange_leftover_usd) || 0,
+        storeId: s.store_id,
+        customer: s.customers?.full_name ?? null,
+        returned: lines.filter(l => l.quantity < 0).map(l => ({ ...l, quantity: -l.quantity })),
+        delivered: lines.filter(l => l.quantity > 0),
+      });
+    }
+  }
   rows.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
   return { rows, error: null };
 }
@@ -377,16 +436,19 @@ export async function fetchNovedadesCount(
     let sent = supabase.from('store_shipments').select('id', head).neq('created_by', ownerId);
     let incomplete = supabase.from('store_shipments').select('id', head).eq('status', 'incompleto');
     let undone = supabase.from('store_shipments').select('id', head).eq('status', 'deshecho').neq('undone_by', ownerId);
+    let leftovers = supabase.from('sales').select('id', head).gt('exchange_leftover_usd', 0).neq('cashier_id', ownerId);
     if (seenAt) {
+      leftovers = leftovers.gt('created_at', seenAt);
       transfers = transfers.gt('created_at', seenAt);
       sent = sent.gt('created_at', seenAt);
       incomplete = incomplete.gt('received_at', seenAt);
       undone = undone.gt('undone_at', seenAt);
     }
     const [prices, ...results] = await Promise.all([
-      countPriceNovedades(supabase, seenAt), transfers, sent, incomplete, undone,
+      countPriceNovedades(supabase, seenAt), transfers, sent, incomplete, undone, leftovers,
     ]);
-    // Una fuente que falla (p. ej. traslados sin instalar) cuenta 0.
+    // Una fuente que falla (p. ej. traslados sin instalar, o la columna del
+    // sobrante sin crear) cuenta 0.
     return prices + results.reduce((a, r) => a + (r.error ? 0 : r.count ?? 0), 0);
   } catch {
     return 0;
