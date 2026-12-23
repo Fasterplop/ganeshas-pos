@@ -9,7 +9,8 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-23)
 
 - **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** programado y probado en
-  local. **SQL sin aplicar y sin desplegar** («Pendiente del módulo 25»).
+  local (`f40a498`). **SQL aplicado ese mismo día; sin desplegar**, a la espera de un rato sin
+  actividad en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
   aprobado por el dueño el 2026-12-22:** SQL aplicado y desplegado ese mismo día. Faltan las
   pruebas en la tienda («Pendiente del módulo 24»).
@@ -64,11 +65,11 @@ propuestas ni identificadores de servicios.
 
 1. **Volcado de la base antes del SQL:** Luis decidió el 2026-12-23 usar el de la víspera
    (`20261222-1925`). Es de antes del SQL del módulo 24 y no tiene las ventas del 23.
-2. **SQL, por pegar en este orden:** `db/crediagro_01_enum.sql` (solo),
-   `db/crediagro_02_interruptor.sql` y `db/ventas_correccion_02_inicial_cashea.sql`. No cambian
-   ninguna venta. El segundo pide un candado breve sobre `sales`: si hay movimiento y se rinde
-   (`lock timeout`), se vuelve a correr.
-3. **Desplegar**, con aprobación de Luis, después del SQL. Las tiendas recargan la página una vez.
+2. **SQL: los tres aplicados el 2026-12-23**, con su verificación en la tabla de migraciones. El POS
+   desplegado (`9eec7d6`) sigue funcionando con ellos: el botón no sale hasta desplegar.
+3. **Desplegar `f40a498`: pendiente.** El 2026-12-23 Luis lo dejó para después porque la tienda
+   estaba usando el POS. Hace falta su aprobación en el momento. Las tiendas recargan la página una
+   vez.
 4. **Pruebas en la tienda:**
    - Con una cajera: una venta real con Crediagro, con su inicial y con qué se pagó. Al lado, una
      con Cashea, como siempre.
@@ -195,6 +196,9 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/crediagro_01_enum.sql` (módulo 25) | 2026-12-23 | Verificación: `metodo_crediagro` en true |
+| `db/crediagro_02_interruptor.sql` (módulo 25) | 2026-12-23 | Verificación: `columna` y `regla` en true, `tiendas_encendidas` 2, `tiendas` 2 |
+| `db/ventas_correccion_02_inicial_cashea.sql` (versión del módulo 25) | 2026-12-23 | Verificación: `funcion`, `corrige_inicial`, `con_crediagro`, `cerrada_para_anon` y `abierta_para_dueno` en true |
 | `db/exchange_03_discount.sql` (módulo 24) | 2026-12-22 | Verificación: `versiones_de_la_funcion` 1, `parametros` 11, `columna_sobrante`, `valida_sobrante`, `valida_descuento` y `exige_caja_o_dueno` en true, `cambios_con_sobrante` 0. `ventas_que_cambian_de_credito` 7: son los cambios registrados con descuento desde la versión anterior, lo esperado al volver a correr el archivo; la fórmula del crédito no cambió |
 | `db/ventas_correccion_02_inicial_cashea.sql` | 2026-12-15 | Verificación: `funcion`, `corrige_inicial`, `cerrada_para_anon` y `abierta_para_dueno` en true |
 | `db/buscar_venta_01.sql` | 2026-12-13 | Verificación: `columna` 1, `con_permiso` 0; `guard_protege`, `trigger_permisos`, `indice`, `rpc` y `permisos_rpc` en true |
