@@ -9,13 +9,19 @@ import { isMissingColumnError } from '@/lib/supabaseErrors';
 import { hasOffer, offerBadge, priceOf } from '@/lib/offers';
 import { offersAvailable, pricedFallback, pricedTable } from '@/lib/pricedProducts';
 import CasheaLogo from '@/components/CasheaLogo';
+import CrediagroLogo from '@/components/CrediagroLogo';
+import FinancieraLogo from '@/components/FinancieraLogo';
 import {
   CASHEA_INITIAL_METHODS,
   CASHEA_INITIAL_METHOD_KEYS,
+  FINANCIERA_LABEL,
   casheaInitialMethodLabel,
+  esFinanciera,
   isMissingInitialMethodColumn,
   type CasheaInitialMethod,
+  type Financiera,
 } from '@/lib/cashea';
+import { fetchCrediagroEnabled } from '@/lib/crediagro';
 import ExchangeModal from '@/components/ExchangeModal';
 import CameraScanner, { ScanButton } from '@/components/CameraScanner';
 import { findProductByBarcode } from '@/lib/barcodeLookup';
@@ -63,7 +69,7 @@ type TransferAsk = {
   resolve: (r: TransferResult | null) => void;
 };
 
-type PaymentMethod = 'efectivo' | 'zelle' | 'pago_movil' | 'punto_de_venta' | 'cashea';
+type PaymentMethod = 'efectivo' | 'zelle' | 'pago_movil' | 'punto_de_venta' | 'cashea' | 'crediagro';
 type DiscountType = 'none' | 'percent' | 'fixed';
 
 type NotificationType = {
@@ -78,6 +84,8 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string }[] = [
   { value: 'zelle', label: '🔄 Zelle' },
   { value: 'pago_movil', label: '📱 Pago Móvil' },
   { value: 'cashea', label: '🛍️ Cashea' },
+  // Solo en las tiendas que lo tienen encendido (Usuarios): ver crediagroEnabled.
+  { value: 'crediagro', label: '🌱 Crediagro' },
 ];
 
 // Recargo por pago con Punto de Venta (cubre comisiones del servicio). Se
@@ -85,7 +93,7 @@ const PAYMENT_OPTIONS: { value: PaymentMethod; label: string }[] = [
 // total de la venta.
 const PDV_SURCHARGE_RATE = 0.05;
 
-// Métodos con los que se puede poner descuento manual (todos menos Cashea).
+// Métodos con los que se puede poner descuento manual (todos menos Cashea y Crediagro).
 // Con Punto de Venta el 5% de recargo se calcula sobre el total ya rebajado.
 const DISCOUNT_METHODS: PaymentMethod[] = ['efectivo', 'zelle', 'pago_movil', 'punto_de_venta'];
 
@@ -123,6 +131,11 @@ export default function POSPage() {
   const [splitPayment, setSplitPayment] = useState(false);
   const [paymentMethod2, setPaymentMethod2] = useState<PaymentMethod | null>(null);
   const [splitAmount1, setSplitAmount1] = useState<string>('');
+
+  // CREDIAGRO: funciona igual que Cashea y usa su misma inicial (una venta va
+  // por una o por la otra). El botón sale si la tienda lo tiene encendido en
+  // Usuarios (db/crediagro_02_interruptor.sql); sin el SQL, no sale.
+  const [crediagroEnabled, setCrediagroEnabled] = useState(false);
 
   // CASHEA: inicial que el cliente paga EN TIENDA ('' = 0). El monto del
   // método Cashea sigue siendo el completo; esto solo dice cuánto entró en caja.
@@ -271,6 +284,19 @@ export default function POSPage() {
       }
     })();
   }, [currentStore?.id]);
+
+  // ¿Esta tienda cobra con Crediagro? Se lee al entrar y al cambiar de tienda.
+  const crediagroStoreId = currentStore?.id ?? null;
+  useEffect(() => {
+    if (!crediagroStoreId) return;
+    let cancelled = false;
+    fetchCrediagroEnabled(createClient(), crediagroStoreId).then((on) => {
+      if (!cancelled) setCrediagroEnabled(on);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [crediagroStoreId]);
 
   // Leer el saldo de puntos EN VIVO cuando el cajero ingresa la cédula
   useEffect(() => {
@@ -438,14 +464,20 @@ export default function POSPage() {
   const splitAmount1Final = splitAmount1Num + (paymentMethod === 'punto_de_venta' ? pdvSurchargeAmount : 0);
   const splitAmount2Num = splitAmount2BaseNum + (paymentMethod2 === 'punto_de_venta' ? pdvSurchargeAmount : 0);
 
-  // --- Cashea: inicial pagada en tienda ---------------------------------
+  // --- Cashea o Crediagro: inicial pagada en tienda ----------------------
+  // Las dos funcionan igual; `financiera` dice cuál lleva esta venta. Lo que
+  // sigue dice «Cashea», pero vale para las dos.
   // Monto COMPLETO que va por Cashea (Cashea nunca lleva recargo PDV, así que
   // son montos base). La inicial es la parte de ese monto que el cliente paga
   // en caja hoy; Cashea le paga al comercio el resto ("Restante por Cashea").
-  const casheaInvolved = paymentMethod === 'cashea' || (splitPayment && paymentMethod2 === 'cashea');
-  const casheaLegAmount = splitPayment
-    ? (paymentMethod === 'cashea' ? splitAmount1Num : paymentMethod2 === 'cashea' ? splitAmount2BaseNum : 0)
-    : (paymentMethod === 'cashea' ? baseTotalUSD : 0);
+  const financiera: Financiera | null = esFinanciera(paymentMethod)
+    ? paymentMethod
+    : splitPayment && esFinanciera(paymentMethod2) ? paymentMethod2 : null;
+  const financieraLabel = financiera ? FINANCIERA_LABEL[financiera] : '';
+  const casheaInvolved = financiera !== null;
+  const casheaLegAmount = financiera === null
+    ? 0
+    : !splitPayment ? baseTotalUSD : paymentMethod === financiera ? splitAmount1Num : splitAmount2BaseNum;
   const casheaInitialNum = casheaInvolved && casheaInitial !== '' && !isNaN(Number(casheaInitial))
     ? Number(casheaInitial)
     : 0;
@@ -478,11 +510,16 @@ export default function POSPage() {
     setCasheaInitialAmount1('');
   };
 
-  // Si tras un cambio de método Cashea deja de participar, la inicial no aplica
+  // Si tras un cambio de método ya no hay Cashea ni Crediagro, la inicial no aplica
   // y se limpia (se decide con los valores NUEVOS, no con el estado anterior).
   const clearCasheaInitialIfNotInvolved = (m1: PaymentMethod | null, m2: PaymentMethod | null, split: boolean) => {
-    if (m1 !== 'cashea' && !(split && m2 === 'cashea')) resetCasheaInitial();
+    if (!esFinanciera(m1) && !(split && esFinanciera(m2))) resetCasheaInitial();
   };
+  // Métodos que se ofrecen, y los que no pueden ir juntos en un pago dividido:
+  // el mismo dos veces, o Cashea con Crediagro (comparten la inicial).
+  const paymentOptions = PAYMENT_OPTIONS.filter((o) => o.value !== 'crediagro' || crediagroEnabled);
+  const incompatibles = (a: PaymentMethod | null, b: PaymentMethod | null) =>
+    a !== null && b !== null && (a === b || (esFinanciera(a) && esFinanciera(b)));
 
   // «➗ Dividir inicial»: al entrar se conserva el 1º método; al salir se
   // descarta el 2º y el monto.
@@ -497,14 +534,14 @@ export default function POSPage() {
     clearCasheaInitialIfNotInvolved(m, paymentMethod2, splitPayment);
   };
 
-  // Fila "Inicial (en tienda)" + línea "Restante por Cashea". Se usan en el
+  // Fila "Inicial (en tienda)" + línea "Restante por Cashea / Crediagro". Se usan en el
   // modo simple y en el dividido (mismo diseño que las filas Método 1 / 2).
   const renderCasheaInitialRow = () => (
     <div>
       <label className="block text-sm font-semibold text-slate-600 mb-1">
         Inicial (en tienda)
         <span
-          title="Cuota inicial que el cliente paga hoy en la tienda. Cashea le paga al comercio el resto."
+          title={`Cuota inicial que el cliente paga hoy en la tienda. ${financieraLabel} le paga al comercio el resto.`}
           className="ml-1 cursor-help text-slate-400"
         >
           ℹ️
@@ -512,7 +549,7 @@ export default function POSPage() {
       </label>
       <div className="flex gap-2">
         <div className="flex-1 min-w-0 flex items-center gap-2 p-2.5 border border-amber-200 rounded-lg bg-amber-50 text-amber-800 text-sm">
-          <CasheaLogo className="w-5 h-5 rounded shrink-0" />
+          {financiera && <FinancieraLogo financiera={financiera} className="w-5 h-5 rounded shrink-0" />}
           <span className="truncate">Pagado en caja</span>
         </div>
         <div className="relative w-28 shrink-0">
@@ -637,7 +674,7 @@ export default function POSPage() {
         <span className="text-sm font-medium">La inicial debe ser menor a ${casheaLegAmount.toFixed(2)}</span>
       ) : (
         <>
-          <span className="text-sm font-semibold">Restante por Cashea</span>
+          <span className="text-sm font-semibold">Restante por {financieraLabel}</span>
           <span className="text-lg font-bold">${casheaRemaining.toFixed(2)}</span>
         </>
       )}
@@ -1108,30 +1145,31 @@ export default function POSPage() {
       if (baseTotalUSD <= 0) return showNotification('No se puede dividir un total de $0.00', 'error');
       if (!paymentMethod2) return showNotification('Selecciona el segundo método de pago', 'error');
       if (paymentMethod2 === paymentMethod) return showNotification('Los dos métodos de pago deben ser distintos', 'error');
+      if (incompatibles(paymentMethod, paymentMethod2)) return showNotification('Una venta va por Cashea o por Crediagro, no por las dos', 'error');
       if (splitAmount1Num <= 0 || splitAmount1Num >= baseTotalUSD) {
         return showNotification('El monto del método 1 debe ser mayor a $0 y menor al total', 'error');
       }
     }
 
-    // Validación de la inicial de Cashea (vacía o 0 siempre es válida)
+    // Validación de la inicial de Cashea o Crediagro (vacía o 0 siempre es válida)
     if (casheaInvolved) {
       if (casheaInitial !== '' && isNaN(Number(casheaInitial))) {
-        return showNotification('La inicial de Cashea debe ser un número', 'error');
+        return showNotification(`La inicial de ${financieraLabel} debe ser un número`, 'error');
       }
       if (casheaInitialNum < 0) {
-        return showNotification('La inicial de Cashea no puede ser negativa', 'error');
+        return showNotification(`La inicial de ${financieraLabel} no puede ser negativa`, 'error');
       }
       if (casheaInitialNum > 0 && casheaInitialNum >= casheaLegAmount) {
-        return showNotification(`La inicial de Cashea debe ser menor al monto que va por Cashea ($${casheaLegAmount.toFixed(2)})`, 'error');
+        return showNotification(`La inicial de ${financieraLabel} debe ser menor al monto que va por ${financieraLabel} ($${casheaLegAmount.toFixed(2)})`, 'error');
       }
       // Cómo se pagó la inicial: obligatorio si hay inicial (pedido del dueño).
       if (casheaInitialRounded > 0) {
         if (!casheaInitialMethod) {
-          return showNotification('Elige cómo pagó la inicial de Cashea', 'error');
+          return showNotification(`Elige cómo pagó la inicial de ${financieraLabel}`, 'error');
         }
         if (casheaInitialSplit) {
           if (!casheaInitialMethod2) {
-            return showNotification('Elige el segundo método de la inicial de Cashea', 'error');
+            return showNotification(`Elige el segundo método de la inicial de ${financieraLabel}`, 'error');
           }
           if (casheaInitialMethod2 === casheaInitialMethod) {
             return showNotification('Los dos métodos de la inicial deben ser distintos', 'error');
@@ -1259,7 +1297,7 @@ export default function POSPage() {
         redemption_discount_usd: redemptionDiscount,
         redemption_points: pointsToConsume,
         punto_de_venta_surcharge_usd: pdvSurchargeAmount,
-        // Inicial pagada en tienda para Cashea (db/cashea_initial.sql). 0 si no aplica.
+        // Inicial pagada en tienda para Cashea o Crediagro (db/cashea_initial.sql). 0 si no aplica.
         cashea_initial_usd: initialSaved,
         // Cómo se pagó la inicial (db/cashea_initial_method.sql). NULL si no hubo inicial.
         cashea_initial_method: initialSaved > 0 ? casheaInitialMethod : null,
@@ -2160,7 +2198,7 @@ export default function POSPage() {
             )}
             {casheaInvolved && casheaInitialNum > 0 && !casheaInitialInvalid && (
               <p className="text-amber-200 text-lg mb-1 bg-[#0a4545] px-3 py-1 rounded">
-                Inicial en tienda: ${casheaInitialNum.toFixed(2)}{casheaInitialMethodShort && ` (${casheaInitialMethodShort})`} · Cashea: ${casheaRemaining.toFixed(2)}
+                Inicial en tienda: ${casheaInitialNum.toFixed(2)}{casheaInitialMethodShort && ` (${casheaInitialMethodShort})`} · {financieraLabel}: ${casheaRemaining.toFixed(2)}
               </p>
             )}
             {fiadoMode && (
@@ -2282,11 +2320,21 @@ export default function POSPage() {
 
                   <button
                     onClick={() => selectSimpleMethod('cashea')}
-                    className={`py-2.5 rounded-lg border flex col-span-2 items-center justify-center gap-2 transition ${paymentMethod === 'cashea' ? 'bg-[#0f5c5c] text-white border-[#0f5c5c]' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-600'}`}
+                    className={`py-2.5 rounded-lg border flex ${crediagroEnabled ? '' : 'col-span-2'} items-center justify-center gap-2 transition ${paymentMethod === 'cashea' ? 'bg-[#0f5c5c] text-white border-[#0f5c5c]' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-600'}`}
                   >
                     <CasheaLogo className="w-6 h-6 rounded-md" />
                     <span className="text-sm font-medium">Cashea</span>
                   </button>
+
+                  {crediagroEnabled && (
+                    <button
+                      onClick={() => selectSimpleMethod('crediagro')}
+                      className={`py-2.5 rounded-lg border flex items-center justify-center gap-2 transition ${paymentMethod === 'crediagro' ? 'bg-[#0f5c5c] text-white border-[#0f5c5c]' : 'bg-white text-slate-600 border-slate-200 hover:border-teal-600'}`}
+                    >
+                      <CrediagroLogo className="w-6 h-6 rounded-md" />
+                      <span className="text-sm font-medium">Crediagro</span>
+                    </button>
+                  )}
                 </div>
 
                 {discountAllowed && (
@@ -2339,7 +2387,7 @@ export default function POSPage() {
                       value={paymentMethod ?? ''}
                       onChange={(e) => {
                         const val = e.target.value as PaymentMethod;
-                        const next2 = val === paymentMethod2 ? null : paymentMethod2;
+                        const next2 = incompatibles(val, paymentMethod2) ? null : paymentMethod2;
                         setPaymentMethod(val);
                         if (next2 !== paymentMethod2) setPaymentMethod2(next2);
                         clearCasheaInitialIfNotInvolved(val, next2, true);
@@ -2347,7 +2395,7 @@ export default function POSPage() {
                       className="flex-1 min-w-0 p-2.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-base outline-none focus:ring-2 focus:ring-teal-600 transition"
                     >
                       <option value="" disabled>Selecciona...</option>
-                      {PAYMENT_OPTIONS.map((o) => (
+                      {paymentOptions.map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}
                     </select>
@@ -2380,7 +2428,7 @@ export default function POSPage() {
                       className="flex-1 min-w-0 p-2.5 border border-slate-300 rounded-lg bg-white text-slate-800 text-base outline-none focus:ring-2 focus:ring-teal-600 transition"
                     >
                       <option value="" disabled>Selecciona...</option>
-                      {PAYMENT_OPTIONS.filter((o) => o.value !== paymentMethod).map((o) => (
+                      {paymentOptions.filter((o) => !incompatibles(o.value, paymentMethod)).map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
                       ))}
                     </select>
@@ -2396,7 +2444,7 @@ export default function POSPage() {
                   </div>
                 </div>
 
-                {/* Inicial de Cashea (si Cashea es el método 1 o el 2) */}
+                {/* Inicial de Cashea o Crediagro (si es el método 1 o el 2) */}
                 {casheaInvolved && renderCasheaInitialRow()}
                 {casheaInitialNeedsMethod && renderCasheaInitialMethod()}
 

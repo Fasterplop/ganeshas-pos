@@ -291,6 +291,7 @@ export async function getStoreSettingsAction() {
     return {
       success: true as const, installed: false, modelPrice: {} as Record<string, boolean>,
       fiadoInstalled: false, fiadoPoints: {} as Record<string, boolean>,
+      crediagroInstalled: false, crediagro: {} as Record<string, boolean>,
     };
   }
   const modelPrice: Record<string, boolean> = {};
@@ -301,7 +302,26 @@ export async function getStoreSettingsAction() {
   const fiadoPoints: Record<string, boolean> = {};
   for (const row of fiadoRes.data ?? []) fiadoPoints[row.store_id as string] = row.fiado_points_on_payoff !== false;
 
-  return { success: true as const, installed: true, modelPrice, fiadoInstalled, fiadoPoints };
+  // Crediagro en la caja (db/crediagro_02_interruptor.sql); sin fila = sí.
+  const crediagroRes = await supabaseAdmin.from('store_settings').select('store_id, crediagro_enabled');
+  const crediagroInstalled = !crediagroRes.error;
+  const crediagro: Record<string, boolean> = {};
+  for (const row of crediagroRes.data ?? []) crediagro[row.store_id as string] = row.crediagro_enabled !== false;
+
+  return { success: true as const, installed: true, modelPrice, fiadoInstalled, fiadoPoints, crediagroInstalled, crediagro };
+}
+
+export async function setCrediagroEnabledAction(storeId: string, value: boolean) {
+  if (!(await isOwner())) return { success: false, error: 'Acceso denegado' };
+  try {
+    const { error } = await supabaseAdmin
+      .from('store_settings')
+      .upsert({ store_id: storeId, crediagro_enabled: value, updated_at: new Date().toISOString() }, { onConflict: 'store_id' });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export async function setFiadoPointsOnPayoffAction(storeId: string, value: boolean) {

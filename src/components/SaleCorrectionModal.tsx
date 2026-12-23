@@ -11,7 +11,7 @@
 // Producto o cantidad equivocados no se corrigen aquí: Anular venta devuelve
 // el stock y se cobra de nuevo.
 //
-// En una venta con Cashea el método de la venta queda fijo, pero sí se
+// En una venta con Cashea o Crediagro el método de la venta queda fijo, pero sí se
 // corrige con qué se pagó la inicial, dividida o no
 // (db/ventas_correccion_02_inicial_cashea.sql). El monto de la inicial no.
 import { useEffect, useMemo, useState } from 'react';
@@ -22,8 +22,10 @@ import { formatDateTime } from '@/lib/finanzas/dates';
 import {
   CASHEA_INITIAL_METHODS,
   CASHEA_INITIAL_SINCE,
+  FINANCIERA_LABEL,
   INITIAL_METHOD_COLS,
   casheaInitialOf,
+  financieraDe,
   isMissingInitialMethodColumn,
 } from '@/lib/cashea';
 
@@ -43,6 +45,7 @@ const METHOD_LABEL: Record<string, string> = {
   pago_movil: 'Pago Móvil',
   punto_de_venta: 'Punto de Venta',
   cashea: 'Cashea',
+  crediagro: 'Crediagro',
   fiado: 'Fiado',
   cambio: 'Cambio',
 };
@@ -57,9 +60,9 @@ const FIELD_LABEL: Record<string, string> = {
   customer_id: 'Cliente',
   total_amount: 'Total',
   punto_de_venta_surcharge_usd: 'Recargo Punto de Venta',
-  cashea_initial_method: 'Inicial de Cashea: método',
-  cashea_initial_method_2: 'Inicial de Cashea: 2º método',
-  cashea_initial_amount_2: 'Inicial de Cashea: monto del 2º método',
+  cashea_initial_method: 'Inicial: método',
+  cashea_initial_method_2: 'Inicial: 2º método',
+  cashea_initial_amount_2: 'Inicial: monto del 2º método',
 };
 
 const ERRORS: Record<string, string> = {
@@ -71,19 +74,19 @@ const ERRORS: Record<string, string> = {
   INVALID_VALUE: 'Algún número no es válido.',
   FIADO_ONLY_REF: 'En un fiado solo se corrige la referencia: lo demás va por los abonos.',
   EXCHANGE_ONLY_REF_RATE: 'En un cambio de producto solo se corrigen la referencia y la tasa.',
-  CASHEA_METHOD_LOCKED: 'En una venta con Cashea el método no se cambia. Si no fue Cashea, anúlala y cóbrala de nuevo.',
+  CASHEA_METHOD_LOCKED: 'En una venta con Cashea o Crediagro el método no se cambia. Si se cobró de otra forma, anúlala y cóbrala de nuevo.',
   METHOD_NOT_ALLOWED: 'Ese método no se puede poner corrigiendo.',
   INVALID_TOTAL: 'El total tiene que ser mayor que 0.',
   SALE_HAS_EXCHANGES: 'Esta venta tiene cambios de producto: su total ya no se puede cambiar.',
   TOTAL_ABOVE_ITEMS: 'El total quedaría por encima de lo que valen los productos (más el recargo de Punto de Venta, si aplica). Revisa el total.',
-  CASHEA_INITIAL_ABOVE_TOTAL: 'La inicial de Cashea no puede ser mayor que el total.',
+  CASHEA_INITIAL_ABOVE_TOTAL: 'La inicial no puede ser mayor que el total.',
   SPLIT_SAME_METHOD: 'Los dos métodos del pago dividido tienen que ser distintos.',
   SPLIT_MISMATCH: 'Los dos montos del pago dividido tienen que sumar el total.',
   INVALID_RATE: 'La tasa BCV no es válida.',
   REF_TOO_LONG: 'La referencia es muy larga (máximo 50 caracteres).',
   CUSTOMER_REDEEMED: 'Esta venta canjeó puntos del cliente: no se le puede cambiar el cliente.',
   CUSTOMER_NOT_IN_STORE: 'Ese cliente no está registrado en esta tienda. Regístralo primero en Clientes.',
-  INITIAL_NOT_CASHEA: 'Esta venta no lleva Cashea: no tiene inicial que corregir.',
+  INITIAL_NOT_CASHEA: 'Esta venta no lleva Cashea ni Crediagro: no tiene inicial que corregir.',
   CASHEA_NO_INITIAL: 'Esta venta no tiene inicial anotada: no hay método que corregir.',
   INITIAL_METHOD_NOT_ALLOWED: 'Elige con qué se pagó la inicial (efectivo, Zelle, pago móvil o Punto de Venta).',
   INITIAL_SPLIT_SAME_METHOD: 'Los dos métodos de la inicial tienen que ser distintos.',
@@ -140,11 +143,12 @@ function showValue(field: string, v: unknown): string {
   return money(v);
 }
 
-function errorMessage(error: { code?: string; message?: string }, touchesInitial: boolean): string {
+function errorMessage(error: { code?: string; message?: string }, touchesInitial: boolean, conFinanciera: boolean): string {
   if (isMissingFunctionError(error)) return 'Falta correr db/ventas_correccion_01.sql en Supabase.';
   const msg = error.message ?? '';
   // Con la función de antes, las claves de la inicial no existen.
-  if (touchesInitial && msg.includes('FIELD_NOT_ALLOWED')) return `Para corregir la inicial falta correr ${SQL_INICIAL} en Supabase.`;
+  // Con la de antes del 2026-12-23, Crediagro no cuenta como financiera.
+  if (touchesInitial && (msg.includes('FIELD_NOT_ALLOWED') || (conFinanciera && msg.includes('INITIAL_NOT_CASHEA')))) return `Para corregir la inicial falta correr ${SQL_INICIAL} en Supabase.`;
   const code = Object.keys(ERRORS).find((k) => msg.includes(k));
   return code ? ERRORS[code] : `No se pudo corregir: ${msg}`;
 }
@@ -261,8 +265,9 @@ export default function SaleCorrectionModal({
 
   const isFiado = sale?.payment_method === 'fiado';
   const isExchange = sale?.kind === 'exchange';
-  const isCashea = sale ? [sale.payment_method, sale.payment_method_2].includes('cashea') : false;
-  const methodLocked = isFiado || isExchange || isCashea;
+  const financiera = sale ? financieraDe(sale) : null;
+  const conFinanciera = financiera !== null;
+  const methodLocked = isFiado || isExchange || conFinanciera;
   const onlyRef = isFiado;
   const lockOthers = isFiado || isExchange;
 
@@ -270,10 +275,10 @@ export default function SaleCorrectionModal({
   const amt1Num = num(amt1);
   const amt2Num = split && totalNum != null && amt1Num != null ? Math.round((totalNum - amt1Num) * 100) / 100 : null;
 
-  // Inicial de Cashea. Solo se corrige el método (o los dos, si se dividió);
+  // Inicial de Cashea o Crediagro. Solo se corrige el método (o los dos, si se dividió);
   // el monto de la inicial queda como está.
   const initial = sale ? casheaInitialOf(sale) : 0;
-  const initialEditable = isCashea && !isExchange && initialCols && initial > 0;
+  const initialEditable = conFinanciera && !isExchange && initialCols && initial > 0;
   const iniAmt1Num = num(iniAmt1);
   const iniAmt2Num = iniSplit && iniAmt1Num != null ? Math.round((initial - iniAmt1Num) * 100) / 100 : null;
   const iniSplitInvalid = iniSplit && (iniAmt1Num == null || iniAmt1Num <= 0 || iniAmt2Num == null || iniAmt2Num <= 0);
@@ -320,7 +325,7 @@ export default function SaleCorrectionModal({
     });
     setSaving(false);
     if (error) {
-      setSaveError(errorMessage(error, touchesInitial));
+      setSaveError(errorMessage(error, touchesInitial, conFinanciera));
       return;
     }
     onSaved();
@@ -342,7 +347,7 @@ export default function SaleCorrectionModal({
             {sale.payment_method_2 ? ` + ${METHOD_LABEL[sale.payment_method_2] ?? sale.payment_method_2}` : ''}
             {isExchange && <div className="mt-1 text-xs text-slate-500">Es un cambio de producto: solo se corrigen la referencia y la tasa.</div>}
             {isFiado && <div className="mt-1 text-xs text-slate-500">Es un fiado: solo se corrige la referencia. Lo demás va por los abonos.</div>}
-            {isCashea && <div className="mt-1 text-xs text-slate-500">Lleva Cashea: el método de la venta no se cambia; con qué se pagó la inicial, sí.</div>}
+            {financiera && <div className="mt-1 text-xs text-slate-500">Lleva {FINANCIERA_LABEL[financiera]}: el método de la venta no se cambia; con qué se pagó la inicial, sí.</div>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -386,7 +391,7 @@ export default function SaleCorrectionModal({
               </>
             )}
 
-            {isCashea && !isExchange && initialCols && (
+            {conFinanciera && !isExchange && initialCols && (
               <div className="sm:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">¿Cómo pagó la inicial? {initial > 0 && <span className="normal-case tracking-normal text-slate-700">· {money(initial)}</span>}</span>
@@ -510,7 +515,7 @@ export default function SaleCorrectionModal({
               value={reason}
               maxLength={300}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={isCashea
+              placeholder={conFinanciera
                 ? 'Ej: La inicial se pagó en efectivo, no por pago móvil.'
                 : 'Ej: La cajera marcó pago móvil y el cliente pagó por Zelle.'}
             />

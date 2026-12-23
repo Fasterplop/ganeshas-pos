@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/client';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Modal from '@/components/Modal';
 import CasheaLogo from '@/components/CasheaLogo';
+import CrediagroLogo from '@/components/CrediagroLogo';
+import { fetchCrediagroEnabled } from '@/lib/crediagro';
 import LoyaltySettingsCard from '@/components/LoyaltySettingsCard';
 import { usePOSStore } from '@/store/usePOSStore'; // <-- 1. Importamos el contexto
 import { deleteSaleAction } from './actions';
@@ -14,6 +16,7 @@ import { formatVariant } from '@/lib/productVariant';
 import { isMissingColumnError, isMissingTableError } from '@/lib/supabaseErrors';
 import {
   CASHEA_INITIAL_NO_METHOD,
+  FINANCIERA_LABEL,
   INITIAL_METHOD_COLS,
   addCasheaInitialByMethod,
   casheaInitialByMethodList,
@@ -22,6 +25,7 @@ import {
   casheaInitialOf,
   casheaInitialParts,
   casheaLeg,
+  financieraDe,
   isMissingInitialMethodColumn,
 } from '@/lib/cashea';
 import ExchangeModal from '@/components/ExchangeModal';
@@ -90,6 +94,8 @@ const PAYMENT_METHODS: { key: string; label: string; icon: ReactNode; iconBg: st
   { key: 'zelle',          label: 'Zelle',          icon: '🔄', iconBg: 'bg-purple-100',  bar: 'bg-purple-500',  text: 'text-purple-600' },
   { key: 'pago_movil',     label: 'Pago Móvil',     icon: '📱', iconBg: 'bg-indigo-100',  bar: 'bg-indigo-500',  text: 'text-indigo-600' },
   { key: 'cashea',         label: 'Cashea (Procesado)', icon: <CasheaLogo className="w-9 h-9 rounded-lg" />, iconBg: '', bar: 'bg-amber-400', text: 'text-amber-600' },
+  // Solo si la tienda cobra con Crediagro (o ya cobró hoy): ver showCrediagro.
+  { key: 'crediagro',      label: 'Crediagro (Procesado)', icon: <CrediagroLogo className="w-9 h-9 rounded-lg" />, iconBg: '', bar: 'bg-green-500', text: 'text-green-700' },
 ];
 // La inicial de Cashea suma en el método con que se pagó (Pago Móvil, Punto…,
 // db/cashea_initial_method.sql). Esta fila solo junta la inicial SIN método:
@@ -294,6 +300,11 @@ export default function DashboardPage() {
   // Esas iniciales repartidas por el método con que se pagaron
   // (CASHEA_INITIAL_NO_METHOD = ventas sin método, de antes de la migración).
   const [todayInitialByMethod, setTodayInitialByMethod] = useState<Record<string, number>>({});
+  // Lo mismo para Crediagro, aparte: cada financiera con sus iniciales.
+  const [todayCrediagroInitial, setTodayCrediagroInitial] = useState(0);
+  const [todayCrediagroInitialByMethod, setTodayCrediagroInitialByMethod] = useState<Record<string, number>>({});
+  // ¿Esta tienda cobra con Crediagro? (interruptor de Usuarios)
+  const [crediagroEnabled, setCrediagroEnabled] = useState(false);
   // Cambios de producto registrados hoy (no cuentan como transacciones de venta).
   const [todayExchanges, setTodayExchanges] = useState(0);
   // Fiado (db/fiado_02_schema.sql): lo vendido fiado hoy (no entró en caja) y
@@ -418,6 +429,17 @@ export default function DashboardPage() {
     return new Date(formatted);
   };
 
+  // Interruptor de Crediagro de la tienda activa.
+  const crediagroStoreId = currentStore?.id ?? null;
+  useEffect(() => {
+    if (!crediagroStoreId) return;
+    let cancelled = false;
+    fetchCrediagroEnabled(createClient(), crediagroStoreId).then((on) => {
+      if (!cancelled) setCrediagroEnabled(on);
+    });
+    return () => { cancelled = true; };
+  }, [crediagroStoreId]);
+
   // =======================================================
   // 1. MÉTRICAS PRINCIPALES Y TOP 50
   // =======================================================
@@ -501,9 +523,10 @@ export default function DashboardPage() {
 
       if (recentSales) {
         let tUSD = 0, tVES = 0, tWeek = 0, lWeek = 0, tMonth = 0, lMonth = 0;
-        let tTx = 0, tCasheaInitial = 0, tExchanges = 0, tFiado = 0;
+        let tTx = 0, tCasheaInitial = 0, tCrediagroInitial = 0, tExchanges = 0, tFiado = 0;
         const byMethod: Record<string, number> = {};
         const initialByMethod: Record<string, number> = {};
+        const crediagroInitialByMethod: Record<string, number> = {};
 
         recentSales.forEach(sale => {
           const saleDate = parseSupabaseDate(sale.created_at as string);
@@ -516,8 +539,13 @@ export default function DashboardPage() {
             tVES += amount * Number(sale.bcv_rate);
             if (isExchange(sale)) tExchanges += 1; else tTx += 1;
             if (sale.payment_method === FIADO_METHOD) tFiado += amount;
-            tCasheaInitial += casheaInitialOf(sale);
-            addCasheaInitialByMethod(initialByMethod, sale);
+            if (financieraDe(sale) === 'crediagro') {
+              tCrediagroInitial += casheaInitialOf(sale);
+              addCasheaInitialByMethod(crediagroInitialByMethod, sale);
+            } else {
+              tCasheaInitial += casheaInitialOf(sale);
+              addCasheaInitialByMethod(initialByMethod, sale);
+            }
             addSaleToBreakdown(byMethod, sale);
           }
           if (saleDate >= startOfThisWeek) tWeek += amount;
@@ -533,6 +561,8 @@ export default function DashboardPage() {
         setTodayByMethod(byMethod);
         setTodayCasheaInitial(tCasheaInitial);
         setTodayInitialByMethod(initialByMethod);
+        setTodayCrediagroInitial(tCrediagroInitial);
+        setTodayCrediagroInitialByMethod(crediagroInitialByMethod);
         setTodayFiadoSold(tFiado);
         setThisWeekUSD(tWeek);
         setThisMonthUSD(tMonth);
@@ -540,7 +570,7 @@ export default function DashboardPage() {
         setMonthGrowth(lMonth ? ((tMonth - lMonth) / lMonth) * 100 : 0);
       } else {
         // Reset a cero si no hay ventas en la nueva tienda
-        setTodayUSD(0); setTodayVES(0); setTodayTx(0); setTodayExchanges(0); setTodayByMethod({}); setTodayCasheaInitial(0); setTodayInitialByMethod({}); setTodayFiadoSold(0); setThisWeekUSD(0); setThisMonthUSD(0); setWeekGrowth(0); setMonthGrowth(0);
+        setTodayUSD(0); setTodayVES(0); setTodayTx(0); setTodayExchanges(0); setTodayByMethod({}); setTodayCasheaInitial(0); setTodayInitialByMethod({}); setTodayCrediagroInitial(0); setTodayCrediagroInitialByMethod({}); setTodayFiadoSold(0); setThisWeekUSD(0); setThisMonthUSD(0); setWeekGrowth(0); setMonthGrowth(0);
       }
 
       // A2. Abonos de fiado cobrados hoy en esta tienda (el inicial incluido):
@@ -844,7 +874,7 @@ export default function DashboardPage() {
         { header: 'Descuento USD',         key: 'descuento',  width: 14, style: { numFmt: '"$"#,##0.00' } },
         { header: 'Canje puntos USD',      key: 'canje',      width: 16, style: { numFmt: '"$"#,##0.00' } },
         { header: 'Recargo PDV USD',       key: 'recargo',    width: 16, style: { numFmt: '"$"#,##0.00' } },
-        { header: 'Inicial Cashea USD',    key: 'inicial',    width: 17, style: { numFmt: '"$"#,##0.00' } },
+        { header: 'Inicial USD',           key: 'inicial',    width: 17, style: { numFmt: '"$"#,##0.00' } },
         { header: 'Inicial pagada con',    key: 'inicialMetodo', width: 24 },
         { header: 'Total USD',             key: 'usd',        width: 14, style: { numFmt: '"$"#,##0.00' } },
         { header: 'Total Bs',              key: 'bs',         width: 16, style: { numFmt: '#,##0.00 "Bs"' } },
@@ -1030,41 +1060,59 @@ export default function DashboardPage() {
     return <div className="flex h-full items-center justify-center text-slate-500">Cargando analíticas...</div>;
   }
 
-  // Desglose de hoy: con/sin Cashea y por método de pago (porcentajes sobre el total del día).
+  // Desglose de hoy: con/sin Cashea y Crediagro, y por método de pago (porcentajes sobre el total del día).
   //   Ventas con Cashea  = todo lo vendido a través de Cashea (inicial incluida)
   //   Cashea (Procesado) = lo que Cashea le paga al comercio = con Cashea − iniciales
-  //   Recibido en tienda = lo que entró en caja hoy = total − Cashea (Procesado)
+  //   Crediagro: las mismas dos cuentas, aparte.
+  //   Recibido en tienda = lo que entró en caja hoy = total − Cashea y Crediagro (Procesado)
   // Cada inicial suma en el método con que se pagó (pedido del dueño): así
   // Pago Móvil, Punto, etc. dicen todo lo que entró por ahí, inicial incluida.
   // Fiado: lo vendido fiado hoy está en el total pero NO entró en caja; lo que
   // entra son los abonos cobrados hoy (de ventas de hoy o de otros días), que
   // suman en Recibido y en su método. Sin el SQL del fiado los dos son 0.
   const todayCashea = todayByMethod['cashea'] || 0;
-  const todaySinCashea = Math.max(0, todayUSD - todayCashea);
+  const todayCrediagro = todayByMethod['crediagro'] || 0;
+  // Con el interruptor apagado y sin ventas con Crediagro, Reportes queda como antes.
+  const showCrediagro = crediagroEnabled || todayCrediagro > 0;
+  // «Ventas sin Cashea» incluye lo fiado. Con Crediagro la tarjeta se llama
+  // «Ventas de contado» (propuesta del 27-nov): ahí lo fiado no va.
+  const todaySinCashea = Math.max(0, todayUSD - todayCashea - todayCrediagro - (showCrediagro ? todayFiadoSold : 0));
   const todayCasheaProcesado = Math.max(0, todayCashea - todayCasheaInitial);
-  const todayRecibidoTienda = Math.max(0, todayUSD - todayCasheaProcesado - todayFiadoSold + todayAbonos);
+  const todayCrediagroProcesado = Math.max(0, todayCrediagro - todayCrediagroInitial);
+  const todayRecibidoTienda = Math.max(0, todayUSD - todayCasheaProcesado - todayCrediagroProcesado - todayFiadoSold + todayAbonos);
   const todayInitialNoMethod = todayInitialByMethod[CASHEA_INITIAL_NO_METHOD] || 0;
-  const todayInitialList = casheaInitialByMethodList(todayInitialByMethod);
+  // Tarjeta «Iniciales cobradas»: las de las dos financieras juntas, por método.
+  const todayInitialTotal = todayCasheaInitial + todayCrediagroInitial;
+  const todayAllInitialByMethod = { ...todayInitialByMethod };
+  for (const [k, v] of Object.entries(todayCrediagroInitialByMethod)) {
+    todayAllInitialByMethod[k] = (todayAllInitialByMethod[k] || 0) + v;
+  }
+  const todayInitialList = casheaInitialByMethodList(todayAllInitialByMethod);
   const pctOfToday = (v: number) => (todayUSD > 0 ? Math.min(100, (v / todayUSD) * 100) : 0);
   const todayBreakdown = [
     // La fila Cashea muestra lo procesado por Cashea. La inicial sin método
     // (ventas viejas) va en su propia fila justo debajo, solo si hay; así el
     // desglose sigue sumando el total del día.
-    ...PAYMENT_METHODS.flatMap(m => (m.key === 'cashea' && todayInitialNoMethod > 0 ? [m, CASHEA_INITIAL_ROW] : [m])),
+    ...PAYMENT_METHODS
+      .filter(m => m.key !== 'crediagro' || showCrediagro)
+      .flatMap(m => (m.key === 'cashea' && todayInitialNoMethod > 0 ? [m, CASHEA_INITIAL_ROW] : [m])),
     // Cualquier método que no esté en la lista (p. ej. valores viejos del enum) se muestra igual.
     ...Object.keys(todayByMethod)
       .filter(k => !PAYMENT_METHODS.some(m => m.key === k))
       .map(k => ({ key: k, label: prettyMethod(k), icon: '💠', iconBg: 'bg-slate-100', bar: 'bg-slate-400', text: 'text-slate-600' })),
   ].map(m => {
-    const notCashea = m.key !== 'cashea' && m.key !== 'cashea_inicial';
-    const initialIncluded = notCashea ? (todayInitialByMethod[m.key] || 0) : 0;
-    const abonosIncluded = notCashea ? (todayAbonosByMethod[m.key] || 0) : 0;
+    const inStore = m.key !== 'cashea' && m.key !== 'cashea_inicial' && m.key !== 'crediagro';
+    const initialIncluded = inStore ? (todayInitialByMethod[m.key] || 0) : 0;
+    const crediagroIncluded = inStore ? (todayCrediagroInitialByMethod[m.key] || 0) : 0;
+    const abonosIncluded = inStore ? (todayAbonosByMethod[m.key] || 0) : 0;
     const amount = m.key === 'cashea'
       ? todayCasheaProcesado
       : m.key === 'cashea_inicial'
         ? todayInitialNoMethod
-        : (todayByMethod[m.key] || 0) + initialIncluded + abonosIncluded;
-    return { ...m, amount, initialIncluded, abonosIncluded, pct: pctOfToday(amount) };
+        : m.key === 'crediagro'
+          ? todayCrediagroProcesado
+          : (todayByMethod[m.key] || 0) + initialIncluded + crediagroIncluded + abonosIncluded;
+    return { ...m, amount, initialIncluded, crediagroIncluded, abonosIncluded, pct: pctOfToday(amount) };
   });
 
   // Cards compartidas por la vista del dueño y la del cajero.
@@ -1080,7 +1128,7 @@ export default function DashboardPage() {
         Bs. {todayVES.toFixed(2)} <span className="text-slate-400 font-normal">Equivalente</span>
       </p>
 
-      {/* Recibido en tienda hoy: todo lo que entró en caja (incluye la inicial de Cashea) */}
+      {/* Recibido en tienda hoy: todo lo que entró en caja (incluye la inicial de Cashea y de Crediagro) */}
       <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 rounded-lg p-3 mt-4 min-w-0">
         <div className="w-11 h-11 rounded-lg bg-emerald-100 flex items-center justify-center text-xl shrink-0">🏪</div>
         <div className="min-w-0 flex-1">
@@ -1095,16 +1143,20 @@ export default function DashboardPage() {
       {/* Fiado: sin tarjetas propias (pedido del dueño, 23-nov). Los abonos ya
           suman en Recibido y en su método; lo que deben está en Cuentas por cobrar. */}
 
-      {/* Con / sin Cashea + iniciales cobradas. Los títulos hacen salto de
-          línea (no se truncan). El cajero no ve "Ventas sin Cashea". */}
-      <div className={`grid grid-cols-1 ${role === 'cashier' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3 mt-4`}>
+      {/* Con / sin Cashea (y Crediagro, si la tienda lo usa) + iniciales cobradas.
+          Los títulos hacen salto de línea (no se truncan). El cajero no ve
+          "Ventas sin Cashea" / "Ventas de contado". */}
+      <div className={`grid grid-cols-1 ${(role === 'cashier') === showCrediagro ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 mt-4`}>
         {role !== 'cashier' && (
           <div className="flex items-center gap-3 bg-slate-50 border border-slate-100 rounded-lg p-3 min-w-0">
             <div className="w-11 h-11 rounded-lg bg-emerald-100 flex items-center justify-center text-xl shrink-0">🧾</div>
             <div className="min-w-0">
-              <p className="text-xs text-slate-500 leading-tight">Ventas sin Cashea</p>
+              <p className="text-xs text-slate-500 leading-tight">{showCrediagro ? 'Ventas de contado' : 'Ventas sin Cashea'}</p>
               <p className="text-xl font-bold text-emerald-600 truncate">${todaySinCashea.toFixed(2)}</p>
               <p className="text-xs text-slate-500">{Math.round(pctOfToday(todaySinCashea))}% del total</p>
+              {showCrediagro && todayFiadoSold > 0 && (
+                <p className="text-xs text-slate-500">sin contar ${todayFiadoSold.toFixed(2)} fiado</p>
+              )}
             </div>
           </div>
         )}
@@ -1116,17 +1168,36 @@ export default function DashboardPage() {
             <p className="text-xs text-slate-500">{Math.round(pctOfToday(todayCashea))}% del total</p>
           </div>
         </div>
+        {showCrediagro && (
+          <div className="flex items-center gap-3 bg-slate-50 border border-slate-100 rounded-lg p-3 min-w-0">
+            <CrediagroLogo className="w-11 h-11 rounded-lg shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500 leading-tight">Ventas con Crediagro</p>
+              <p className="text-xl font-bold text-green-700 truncate">${todayCrediagro.toFixed(2)}</p>
+              <p className="text-xs text-slate-500">{Math.round(pctOfToday(todayCrediagro))}% del total</p>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-3 bg-slate-50 border border-slate-100 rounded-lg p-3 min-w-0">
-          <CasheaInicialIcon className="w-11 h-11" />
+          {showCrediagro
+            ? <div className="w-11 h-11 rounded-lg bg-amber-100 flex items-center justify-center text-xl shrink-0">💰</div>
+            : <CasheaInicialIcon className="w-11 h-11" />}
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 leading-tight">Iniciales Cashea Cobradas</p>
-            <p className="text-xl font-bold text-amber-700 truncate">${todayCasheaInitial.toFixed(2)}</p>
-            <p className="text-xs text-slate-500">{Math.round(pctOfToday(todayCasheaInitial))}% del total</p>
+            <p className="text-xs text-slate-500 leading-tight">{showCrediagro ? 'Iniciales cobradas' : 'Iniciales Cashea Cobradas'}</p>
+            <p className="text-xl font-bold text-amber-700 truncate">${todayInitialTotal.toFixed(2)}</p>
+            <p className="text-xs text-slate-500">{Math.round(pctOfToday(todayInitialTotal))}% del total</p>
+            {/* De quién es cada una, y debajo con qué se pagaron */}
+            {showCrediagro && todayInitialTotal > 0 && (
+              <ul className="text-xs text-slate-700 mt-1 leading-snug">
+                <li>Cashea <b>${todayCasheaInitial.toFixed(2)}</b></li>
+                <li>Crediagro <b>${todayCrediagroInitial.toFixed(2)}</b></li>
+              </ul>
+            )}
             {/* Por método, uno por línea (la tarjeta es angosta): «💳 Punto $94.00» */}
             {todayInitialList.length > 0 && (
               <ul className="text-xs text-slate-700 mt-1 leading-snug">
                 {todayInitialList.map((it) => (
-                  <li key={it.key} className="truncate">
+                  <li key={it.key}>
                     {it.icon} {it.short} <b>${it.amount.toFixed(2)}</b>
                   </li>
                 ))}
@@ -1169,6 +1240,12 @@ export default function DashboardPage() {
                   <p className="flex items-center gap-1 text-[11px] text-amber-700 mt-1">
                     <CasheaLogo className="w-3.5 h-3.5 rounded-sm shrink-0" />
                     incluye ${m.initialIncluded.toFixed(2)} de iniciales Cashea
+                  </p>
+                )}
+                {m.crediagroIncluded > 0 && (
+                  <p className="flex items-center gap-1 text-[11px] text-green-700 mt-1">
+                    <CrediagroLogo className="w-3.5 h-3.5 rounded-sm shrink-0" />
+                    incluye ${m.crediagroIncluded.toFixed(2)} de iniciales Crediagro
                   </p>
                 )}
                 {m.abonosIncluded > 0 && (
@@ -1417,7 +1494,7 @@ export default function DashboardPage() {
                     {prettyMethod(sale.payment_method)}
                   </div>
                 )}
-                {/* Inicial de Cashea y cómo se pagó: «Inicial $34.00 · Punto de Venta». Las
+                {/* Inicial de Cashea o Crediagro y cómo se pagó: «Inicial $34.00 · Punto de Venta». Las
                     ventas de antes de que la caja lo preguntara muestran solo el monto. */}
                 {(() => {
                   const parts = casheaInitialParts(sale);
@@ -1492,7 +1569,7 @@ export default function DashboardPage() {
                 )}
                 {casheaInitialOf(sale) > 0 && (
                   <p className={`${small} text-amber-600 font-semibold mt-0.5`}>
-                    🏪 Inicial Cashea: ${casheaInitialOf(sale).toFixed(2)} · Cashea: ${Math.max(0, casheaLeg(sale) - casheaInitialOf(sale)).toFixed(2)}
+                    🏪 Inicial {FINANCIERA_LABEL[financieraDe(sale) ?? 'cashea']}: ${casheaInitialOf(sale).toFixed(2)} · {FINANCIERA_LABEL[financieraDe(sale) ?? 'cashea']}: ${Math.max(0, casheaLeg(sale) - casheaInitialOf(sale)).toFixed(2)}
                   </p>
                 )}
 

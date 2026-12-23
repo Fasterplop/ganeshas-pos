@@ -6,7 +6,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { createClient } from '@/lib/supabase/client';
-import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPriceLevelAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction, setCanBuscarVentaAction } from './actions';
+import { createCashierAction, getUsersAction, toggleUserActiveAction, setRestockScopeAction, setCanRaisePricesAction, setPriceLevelAction, setPhoneSimpleModeAction, getStoreSettingsAction, setModelPriceEnabledAction, setCanFiarAction, setFiadoPointsOnPayoffAction, setCanBuscarVentaAction, setCrediagroEnabledAction } from './actions';
+import CrediagroLogo from '@/components/CrediagroLogo';
 import { rolConPermisoBuscarVenta } from '@/lib/buscarVenta';
 import { StoreIcon } from 'lucide-react'; // Sugerido para el badge de la tienda
 import { ASSIGNABLE_ROLES, ROLE_BADGE, ROLE_BADGE_CLASS, ROLE_HELP, ROLE_LABEL, type AppRole } from '@/lib/roles';
@@ -153,6 +154,10 @@ export default function UsersPage() {
   const [fiadoInstalled, setFiadoInstalled] = useState(false);
   const [fiadoPointsInstalled, setFiadoPointsInstalled] = useState(false);
   const [fiadoPointsByStore, setFiadoPointsByStore] = useState<Record<string, boolean>>({});
+  // Crediagro (db/crediagro_02_interruptor.sql): tienda → ¿sale en la caja?
+  // Sin el SQL la tarjeta no se muestra.
+  const [crediagroInstalled, setCrediagroInstalled] = useState(false);
+  const [crediagroByStore, setCrediagroByStore] = useState<Record<string, boolean>>({});
   // Buscar venta (db/buscar_venta_01.sql): el permiso por cajero o vendedor.
   // Sin el SQL la columna no se muestra.
   const [buscarVentaInstalled, setBuscarVentaInstalled] = useState(false);
@@ -175,6 +180,8 @@ export default function UsersPage() {
       setModelPriceByStore(result.modelPrice);
       setFiadoPointsInstalled(result.fiadoInstalled);
       setFiadoPointsByStore(result.fiadoPoints);
+      setCrediagroInstalled(result.crediagroInstalled);
+      setCrediagroByStore(result.crediagro);
     }
   };
 
@@ -350,6 +357,18 @@ export default function UsersPage() {
     }
   };
 
+  const handleSetCrediagro = async (storeId: string, storeName: string, current: boolean, next: boolean) => {
+    if (next === current) return;
+    const msg = next
+      ? `En la caja de ${storeName} aparecerá el botón «Crediagro». La caja que esté abierta lo ve al recargar la página. ¿Continuar?`
+      : `En la caja de ${storeName} ya no aparecerá «Crediagro». Las ventas ya cobradas con Crediagro no cambian. ¿Continuar?`;
+    if (window.confirm(msg)) {
+      const result = await setCrediagroEnabledAction(storeId, next);
+      if (result.success) await fetchStoreSettings();
+      else alert('Error al cambiar el ajuste: ' + result.error);
+    }
+  };
+
   const handleSetModelPrice = async (storeId: string, storeName: string, current: boolean, next: boolean) => {
     if (next === current) return;
     const msg = next
@@ -476,6 +495,37 @@ export default function UsersPage() {
                       value={on}
                       labels={['No', 'Sí']}
                       onChange={(next) => handleSetModelPrice(store.id, store.name, on, next)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Crediagro: en qué tiendas sale el botón en la caja. */}
+        {crediagroInstalled && stores.length > 0 && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex-shrink-0">
+            <h2 className="font-semibold text-slate-700 pb-2 border-b border-slate-100 flex items-center gap-2">
+              <CrediagroLogo className="w-5 h-5 rounded" /> Crediagro en la caja
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-2 mb-3 leading-snug">
+              Cobrar con Crediagro, igual que con Cashea: la inicial se paga en la tienda y el resto lo paga Crediagro.
+            </p>
+            <div className="space-y-2">
+              {stores.map((store) => {
+                // Sin fila en store_settings = Sí (como el valor por defecto).
+                const on = crediagroByStore[store.id] !== false;
+                return (
+                  <div key={store.id} className="flex justify-between items-center gap-2">
+                    <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5">
+                      <StoreIcon className="w-3.5 h-3.5 text-slate-400" />
+                      {store.name}
+                    </span>
+                    <TwoWayControl
+                      value={on}
+                      labels={['No', 'Sí']}
+                      onChange={(next) => handleSetCrediagro(store.id, store.name, on, next)}
                     />
                   </div>
                 );

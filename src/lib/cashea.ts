@@ -1,4 +1,4 @@
-// Montos de Cashea de una venta.
+// Montos de Cashea (y de Crediagro) de una venta.
 //
 // Los usan Reportes (las tarjetas de hoy y el historial) y la pestaña Cashea de
 // Finanzas. Viven acá para que los dos lados sumen exactamente igual: si uno
@@ -7,6 +7,12 @@
 // Cashea puede ir solo o como una de las dos partes de un pago dividido
 // (payment_method / payment_method_2). Nunca lleva recargo de punto de venta y
 // un cambio de producto nunca se cobra con Cashea (db/exchange_03_discount.sql).
+//
+// Crediagro (db/crediagro_01_enum.sql, 2026-12-23) es otra financiera que funciona
+// igual: inicial en tienda y el resto lo paga ella. Una venta va por una o por la
+// otra, nunca por las dos, así que comparten las columnas `cashea_initial_*`: de
+// quién es la inicial lo dice el método de pago (financieraDe). Todas las cuentas
+// de este archivo valen para las dos.
 
 import { isMissingColumnError } from '@/lib/supabaseErrors';
 
@@ -22,26 +28,39 @@ type CasheaSale = {
   cashea_initial_amount_2?: unknown;
 };
 
-/**
- * Monto COMPLETO que fue por Cashea en una venta (0 si Cashea no participó).
- * Pago simple: el total. Dividido: el monto del método donde esté Cashea.
- */
-export const casheaLeg = (sale: CasheaSale): number => {
-  if (sale.payment_method_2) {
-    if (sale.payment_method === 'cashea') return Number(sale.payment_amount_1) || 0;
-    if (sale.payment_method_2 === 'cashea') return Number(sale.payment_amount_2) || 0;
-    return 0;
-  }
-  return sale.payment_method === 'cashea' ? (Number(sale.total_amount) || 0) : 0;
+export type Financiera = 'cashea' | 'crediagro';
+
+export const FINANCIERA_LABEL: Record<Financiera, string> = { cashea: 'Cashea', crediagro: 'Crediagro' };
+
+/** ¿Este método de pago es una financiera (Cashea o Crediagro)? */
+export const esFinanciera = (m: unknown): m is Financiera => m === 'cashea' || m === 'crediagro';
+
+/** La financiera de una venta, sola o como parte de un pago dividido; null si no lleva. */
+export const financieraDe = (sale: CasheaSale): Financiera | null => {
+  if (esFinanciera(sale.payment_method)) return sale.payment_method;
+  return esFinanciera(sale.payment_method_2) ? sale.payment_method_2 : null;
 };
 
 /**
- * Inicial de Cashea cobrada en tienda (db/cashea_initial.sql). 0 en ventas
+ * Monto COMPLETO que fue por la financiera en una venta (0 si no participó).
+ * Pago simple: el total. Dividido: el monto del método donde esté.
+ */
+export const casheaLeg = (sale: CasheaSale): number => {
+  if (sale.payment_method_2) {
+    if (esFinanciera(sale.payment_method)) return Number(sale.payment_amount_1) || 0;
+    if (esFinanciera(sale.payment_method_2)) return Number(sale.payment_amount_2) || 0;
+    return 0;
+  }
+  return esFinanciera(sale.payment_method) ? (Number(sale.total_amount) || 0) : 0;
+};
+
+/**
+ * Inicial (de Cashea o de Crediagro) cobrada en tienda (db/cashea_initial.sql). 0 en ventas
  * viejas o si la columna todavía no existe.
  */
 export const casheaInitialOf = (sale: CasheaSale): number => Number(sale.cashea_initial_usd) || 0;
 
-/** Lo que financió Cashea: lo que va por Cashea menos la inicial. Nunca negativo. */
+/** Lo que financió la financiera: lo que va por ella menos la inicial. Nunca negativo. */
 export const casheaFinancedOf = (sale: CasheaSale): number =>
   Math.max(0, casheaLeg(sale) - casheaInitialOf(sale));
 

@@ -37,6 +37,7 @@ import {
   Store as StoreIcon,
 } from 'lucide-react';
 import CasheaLogo from '@/components/CasheaLogo';
+import CrediagroLogo from '@/components/CrediagroLogo';
 import { createClient } from '@/lib/supabase/client';
 import type { FinDateRange } from '@/store/useFinanceFilters';
 import { usePOSStore, type Store } from '@/store/usePOSStore';
@@ -94,6 +95,7 @@ const METHOD_ICON: Record<string, { Icon: LucideIcon; box: string }> = {
 };
 const renderMethodIcon = (key: string) => {
   if (key === 'cashea' || key === 'cashea_sin_metodo') return <CasheaLogo className="w-8 h-8 rounded-lg" />;
+  if (key === 'crediagro') return <CrediagroLogo className="w-8 h-8 rounded-lg" />;
   const m = METHOD_ICON[key] ?? { Icon: Banknote, box: 'bg-slate-100 text-slate-500' };
   return (
     <span className={`w-8 h-8 rounded-lg ${m.box} flex items-center justify-center shrink-0`}>
@@ -504,7 +506,7 @@ export default function ResumenPage() {
       rows,
       totals: { usd: cobros.total, bs: totalBs },
       totalsLabel: 'TOTAL COBRADO',
-      note: 'Lo que entró en el período por cada forma de pago. Cashea: la inicial va en el método con que se pagó y el resto en «Cashea (lo paga Cashea)». Un fiado cuenta el día de cada abono, en su método. Bs a la tasa BCV de cada venta.',
+      note: 'Lo que entró en el período por cada forma de pago. Cashea: la inicial va en el método con que se pagó y el resto en «Cashea (lo paga Cashea)»; Crediagro, igual. Un fiado cuenta el día de cada abono, en su método. Bs a la tasa BCV de cada venta.',
     };
   };
 

@@ -6,13 +6,13 @@
 // de transacciones y el Historial de devoluciones (módulo 24) muestren la venta
 // igual, con las mismas cuentas (src/lib/cashea.ts y manualDiscountOf): cada
 // línea con su código, descuento, canje, recargo, total en $ y en Bs con la
-// tasa, cómo pagó (también el pago dividido), la inicial de Cashea con su
-// método, lo que financió Cashea, la referencia, si un fiado ya se pagó y, en
+// tasa, cómo pagó (también el pago dividido), la inicial de Cashea o Crediagro
+// con su método, lo que financió, la referencia, si un fiado ya se pagó y, en
 // un cambio, lo que sobró y quedó para la tienda.
 
 import { formatVariant } from '@/lib/productVariant';
 import { leftoverOf, manualDiscountOf } from '@/lib/exchange';
-import { CASHEA_INITIAL_SINCE, casheaFinancedOf, casheaInitialOf, casheaInitialParts, casheaLeg } from '@/lib/cashea';
+import { CASHEA_INITIAL_SINCE, FINANCIERA_LABEL, casheaFinancedOf, casheaInitialOf, casheaInitialParts, casheaLeg, esFinanciera } from '@/lib/cashea';
 import { FIADO, fmtUsd, metodoDePago, nombreMetodo, type VentaCompleta } from '@/lib/buscarVenta';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -78,7 +78,7 @@ export default function DesgloseVenta({
   const inicial = casheaInitialOf(v);
   const inicialPartes = casheaInitialParts(v);
   const financiado = casheaFinancedOf(v);
-  const conCashea = casheaLeg(v) > 0;
+  const conFinanciera = casheaLeg(v) > 0;
   // Antes de CASHEA_INITIAL_SINCE la caja no anotaba la inicial: un 0 no
   // quiere decir que no la hubo, y lo financiado no se puede calcular.
   const diaCaracas = new Date(v.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' });
@@ -194,7 +194,7 @@ export default function DesgloseVenta({
               {pagos.map((p, i) => (
                 <div key={i}>
                   <Fila className="font-semibold" label={nombreMetodo(p.metodo)} value={fmtUsd(p.monto)} />
-                  {p.metodo === 'cashea' && conCashea && (inicialNoAnotada ? (
+                  {esFinanciera(p.metodo) && conFinanciera && (inicialNoAnotada ? (
                     <Fila sub className="text-slate-500" label="🏪 Inicial" value="no se anotaba en esa fecha" />
                   ) : (
                     <>
@@ -211,7 +211,7 @@ export default function DesgloseVenta({
                       ) : (
                         <Fila sub className="text-slate-500" label="🏪 Inicial" value="sin inicial" />
                       )}
-                      <Fila sub className="text-amber-700" label="Financió Cashea" value={fmtUsd(financiado)} />
+                      <Fila sub className="text-amber-700" label={`Financió ${FINANCIERA_LABEL[p.metodo]}`} value={fmtUsd(financiado)} />
                     </>
                   ))}
                 </div>

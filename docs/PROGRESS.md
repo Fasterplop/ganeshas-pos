@@ -6,8 +6,10 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-22)
+## Estado (2026-12-23)
 
+- **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** programado y probado en
+  local. **SQL sin aplicar y sin desplegar** («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
   aprobado por el dueño el 2026-12-22:** SQL aplicado y desplegado ese mismo día. Faltan las
   pruebas en la tienda («Pendiente del módulo 24»).
@@ -57,6 +59,22 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente del módulo 25 (Crediagro en la caja)
+
+1. **Volcado de la base antes del SQL:** Luis decidió el 2026-12-23 usar el de la víspera
+   (`20261222-1925`). Es de antes del SQL del módulo 24 y no tiene las ventas del 23.
+2. **SQL, por pegar en este orden:** `db/crediagro_01_enum.sql` (solo),
+   `db/crediagro_02_interruptor.sql` y `db/ventas_correccion_02_inicial_cashea.sql`. No cambian
+   ninguna venta. El segundo pide un candado breve sobre `sales`: si hay movimiento y se rinde
+   (`lock timeout`), se vuelve a correr.
+3. **Desplegar**, con aprobación de Luis, después del SQL. Las tiendas recargan la página una vez.
+4. **Pruebas en la tienda:**
+   - Con una cajera: una venta real con Crediagro, con su inicial y con qué se pagó. Al lado, una
+     con Cashea, como siempre.
+   - Con el dueño: en Reportes, «Ventas con Crediagro» e «Iniciales cobradas»; en Finanzas, la
+     pestaña Crediagro; en Usuarios, «Crediagro en la caja» en Sí para las dos tiendas.
+5. **Del dueño:** el logo original en PNG, si lo consigue (hoy sale de la foto que mandó).
 
 ## Pendiente del módulo 24 (cambios con sobrante, el ojo y las devoluciones)
 
@@ -219,6 +237,11 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-23, módulo 25.** La tienda ya tiene Crediagro y el dueño pidió activarlo: existía la
+  propuesta del 2026-11-27, pero no estaba programada. Decisiones: encendido en las dos tiendas, con
+  inicial como Cashea, y el logo de la foto que mandó. Crediagro comparte con Cashea las columnas de
+  la inicial (README, módulo 25). `correct_sale` cambia en su mismo archivo. La pestaña Cashea de
+  Finanzas pasa a un componente que usan las dos.
 - **2026-12-22, módulo 24.** El dueño pidió poder terminar un cambio aunque sobre dinero (queda
   para la tienda, no se devuelve), ver la venta completa desde el historial y tener un historial de
   devoluciones en Buscar venta. `register_exchange` pasa a 11 parámetros en su mismo archivo. Por

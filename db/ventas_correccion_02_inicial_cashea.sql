@@ -15,6 +15,11 @@
 --   cashea_initial_amount_2  monto del 2º método (el del 1º es el resto)
 -- Las columnas son las de db/cashea_initial_method.sql (ya aplicado).
 --
+-- CREDIAGRO (2026-12-23): una venta con Crediagro sigue las mismas reglas que
+-- una con Cashea (método de la venta fijo; con qué se pagó la inicial, sí). Usa
+-- las mismas columnas de la inicial. Los códigos de error no cambian de nombre:
+-- donde dicen CASHEA valen para las dos.
+--
 -- QUÉ SE PUEDE CORREGIR (claves de p_cambios):
 --   payment_method, payment_method_2, payment_amount_1, payment_amount_2,
 --   payment_ref, bcv_rate, customer_id, total_amount,
@@ -23,13 +28,13 @@
 -- REGLAS:
 --   * Solo el dueño (activo). Motivo obligatorio, de 5 caracteres o más.
 --   * Métodos nuevos: efectivo, zelle, pago_movil o punto_de_venta. A fiado,
---     Cashea o «cambio» no se pasa corrigiendo.
+--     Cashea, Crediagro o «cambio» no se pasa corrigiendo.
 --   * Fiado: solo la referencia (lo demás lo llevan los abonos).
 --   * Un cambio de producto (kind = 'exchange'): solo referencia y tasa.
---   * Cashea: el método de la venta queda fijo; la inicial no puede superar
+--   * Cashea o Crediagro: el método de la venta queda fijo; la inicial no puede superar
 --     el total.
---   * Inicial de Cashea (lo nuevo):
---       - solo en una venta con Cashea (INITIAL_NOT_CASHEA) que tenga
+--   * Inicial de Cashea o Crediagro:
+--       - solo en una venta con una de las dos (INITIAL_NOT_CASHEA) que tenga
 --         inicial anotada, mayor que 0 (CASHEA_NO_INITIAL). El MONTO de la
 --         inicial no se corrige aquí: solo con qué se pagó;
 --       - el método es uno de los cuatro de la caja y no se puede dejar vacío
@@ -61,7 +66,8 @@
 -- un respaldo. Solo reemplaza una función (no toca tablas ni datos), así que
 -- no pide candados sobre sales. Idempotente. Va antes que el front.
 --
--- PARA VOLVER ATRÁS: volver a crear correct_sale como estaba en el commit
+-- PARA VOLVER ATRÁS (solo lo de Crediagro): correr este archivo como estaba en
+-- el commit d281761. Del todo: volver a crear correct_sale como estaba en el commit
 -- 2378006 (git show 2378006:db/ventas_correccion_01.sql, la sección 2 y sus
 -- REVOKE/GRANT). Las correcciones ya hechas se quedan en sales. Con la
 -- función de antes, la ventana nueva dice qué archivo falta si se intenta
@@ -83,6 +89,9 @@ DECLARE
   s           public.sales%ROWTYPE;
   k           text;
   v_simple    text[] := ARRAY['efectivo', 'zelle', 'pago_movil', 'punto_de_venta'];
+  -- Financieras: el cliente paga una inicial en tienda y ellas pagan el resto.
+  v_financ    text[] := ARRAY['cashea', 'crediagro'];
+  v_con_fin   boolean;
   v_allowed   text[] := ARRAY['payment_method', 'payment_method_2', 'payment_amount_1', 'payment_amount_2',
                               'payment_ref', 'bcv_rate', 'customer_id', 'total_amount',
                               'cashea_initial_method', 'cashea_initial_method_2', 'cashea_initial_amount_2'];
@@ -143,6 +152,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'SALE_NOT_FOUND';
   END IF;
+
+  v_con_fin   := s.payment_method::text = ANY (v_financ)
+                 OR COALESCE(s.payment_method_2::text, '') = ANY (v_financ);
 
   n_method    := s.payment_method::text;
   n_method2   := s.payment_method_2::text;
@@ -220,7 +232,7 @@ BEGIN
     RAISE EXCEPTION 'EXCHANGE_ONLY_REF_RATE';
   END IF;
 
-  IF 'cashea' IN (s.payment_method::text, COALESCE(s.payment_method_2::text, '')) AND (c_method OR c_method2) THEN
+  IF v_con_fin AND (c_method OR c_method2) THEN
     RAISE EXCEPTION 'CASHEA_METHOD_LOCKED';
   END IF;
 
@@ -232,9 +244,9 @@ BEGIN
     RAISE EXCEPTION 'METHOD_NOT_ALLOWED';
   END IF;
 
-  -- Cómo se pagó la inicial de Cashea.
+  -- Cómo se pagó la inicial de Cashea o de Crediagro.
   IF c_initial THEN
-    IF NOT ('cashea' IN (s.payment_method::text, COALESCE(s.payment_method_2::text, ''))) THEN
+    IF NOT v_con_fin THEN
       RAISE EXCEPTION 'INITIAL_NOT_CASHEA';
     END IF;
     v_initial := COALESCE(s.cashea_initial_usd, 0);
@@ -390,12 +402,14 @@ GRANT EXECUTE ON FUNCTION public.correct_sale(uuid, jsonb, text) TO authenticate
 
 
 -- ----------------------------------------------------------------------------
--- Verificación. Esperado: funcion, corrige_inicial, cerrada_para_anon y
--- abierta_para_dueno en true.
+-- Verificación. Esperado: funcion, corrige_inicial, con_crediagro,
+-- cerrada_para_anon y abierta_para_dueno en true.
 -- ----------------------------------------------------------------------------
 SELECT
   to_regprocedure('public.correct_sale(uuid, jsonb, text)') IS NOT NULL                       AS funcion,
   (SELECT prosecdef AND prosrc LIKE '%INITIAL_SPLIT_MISMATCH%' FROM pg_proc
     WHERE oid = 'public.correct_sale(uuid, jsonb, text)'::regprocedure)                       AS corrige_inicial,
+  (SELECT prosrc LIKE '%crediagro%' FROM pg_proc
+    WHERE oid = 'public.correct_sale(uuid, jsonb, text)'::regprocedure)                       AS con_crediagro,
   NOT has_function_privilege('anon', 'public.correct_sale(uuid, jsonb, text)', 'EXECUTE')     AS cerrada_para_anon,
   has_function_privilege('authenticated', 'public.correct_sale(uuid, jsonb, text)', 'EXECUTE') AS abierta_para_dueno;

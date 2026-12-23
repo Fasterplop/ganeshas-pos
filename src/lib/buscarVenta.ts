@@ -427,6 +427,7 @@ const METODO: Record<string, string> = {
   pago_movil: 'Pago móvil',
   punto_de_venta: 'Punto de venta',
   cashea: 'Cashea',
+  crediagro: 'Crediagro',
   fiado: 'Fiado',
   cambio: 'Sin diferencia',
 };

@@ -8,13 +8,14 @@
 //   * Cashea: la inicial cuenta en el método con que se pagó en tienda; el
 //     resto lo paga Cashea y va en su propia fila. Las iniciales viejas, sin
 //     método, van en «Inicial Cashea (sin método)».
+//   * Crediagro: igual que Cashea, con su propia fila.
 //   * Un cambio sin diferencia ('cambio') no movió dinero.
 //   * Un fiado no trajo dinero al venderse: cuentan sus abonos (el inicial
 //     incluido), el día que entran y en su método.
 // El recargo del 5% de Punto de Venta ya está dentro del monto cobrado.
 
 import { EXCHANGE_NO_DIFF_METHOD } from '@/lib/exchange';
-import { casheaInitialParts } from '@/lib/cashea';
+import { casheaInitialParts, esFinanciera } from '@/lib/cashea';
 
 export type CobroSale = {
   store_id: string;
@@ -37,7 +38,7 @@ export type CobroAbono = {
   bcv_rate: number | string | null;
 };
 
-/** Filas de la tabla, en este orden. Las de Cashea solo salen si tienen monto. */
+/** Filas de la tabla, en este orden. Las de Cashea y Crediagro solo salen si tienen monto. */
 export const COBRO_METHODS: { key: string; label: string; icon: string }[] = [
   { key: 'efectivo', label: 'Efectivo', icon: '💵' },
   { key: 'punto_de_venta', label: 'Punto de venta', icon: '💳' },
@@ -45,6 +46,7 @@ export const COBRO_METHODS: { key: string; label: string; icon: string }[] = [
   { key: 'pago_movil', label: 'Pago Móvil', icon: '📱' },
   { key: 'cashea', label: 'Cashea (lo paga Cashea)', icon: '🛍️' },
   { key: 'cashea_sin_metodo', label: 'Inicial Cashea (sin método)', icon: '🛍️' },
+  { key: 'crediagro', label: 'Crediagro (lo paga Crediagro)', icon: '🌱' },
 ];
 const ALWAYS_SHOWN = new Set(['efectivo', 'punto_de_venta', 'zelle', 'pago_movil']);
 
@@ -66,14 +68,14 @@ export function cobrosDeVenta(sale: CobroSale): Part[] {
 
   const out: Part[] = [];
   for (const leg of legs) {
-    if (leg.method !== 'cashea') {
+    if (!esFinanciera(leg.method)) {
       out.push(leg);
       continue;
     }
     const parts = casheaInitialParts(sale);
     const initial = parts.reduce((a, p) => a + p.amount, 0);
-    for (const p of parts) out.push({ method: p.method ?? 'cashea_sin_metodo', usd: p.amount });
-    out.push({ method: 'cashea', usd: Math.max(0, round2(leg.usd - initial)) });
+    for (const p of parts) out.push({ method: p.method ?? `${leg.method}_sin_metodo`, usd: p.amount });
+    out.push({ method: leg.method, usd: Math.max(0, round2(leg.usd - initial)) });
   }
   return out.filter(p => p.usd > 0);
 }

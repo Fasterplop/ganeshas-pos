@@ -61,7 +61,9 @@ el porqué de cada decisión. El estado del día está en `docs/PROGRESS.md`.
 - `v_products_priced` y `effective_product_price(uuid)` calculan el precio con oferta: **las dos
   expresiones tienen que ser idénticas**, o todo cambio de producto falla con `TOTAL_MISMATCH`.
 - El crédito de un cambio: la expresión del RPC y `creditRatio` (`src/lib/exchange.ts`) son la misma.
-- Las tres cuentas de Cashea viven en `src/lib/cashea.ts` y las usan Reportes y Finanzas.
+- Las tres cuentas de Cashea viven en `src/lib/cashea.ts` y las usan Reportes y Finanzas. Crediagro
+  usa las mismas cuentas **y las mismas columnas** `cashea_initial_*`: de quién es una inicial lo dice
+  el método de pago (`financieraDe`). Quien sume iniciales sin mirarlo mezcla las dos.
 - El saldo de las cuentas de Finanzas es manual: ningún pago lo mueve.
 - El front **degrada** si falta un SQL: una pantalla nueva debe decir qué archivo falta, no romperse.
 - Supabase devuelve como mucho 1000 filas: las consultas largas se paginan.
