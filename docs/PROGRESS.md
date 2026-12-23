@@ -9,8 +9,8 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-22)
 
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
-  aprobado por el dueño el 2026-12-22:** construido y probado en local. SQL aplicado ese mismo
-  día. **Falta desplegar** («Pendiente del módulo 24»).
+  aprobado por el dueño el 2026-12-22:** SQL aplicado y desplegado ese mismo día. Faltan las
+  pruebas en la tienda («Pendiente del módulo 24»).
 
 - **Corregir venta (módulo 21): corregir con qué se pagó la inicial de Cashea.** Pedido del
   2026-12-15. SQL aplicado y desplegado ese mismo día. Falta la prueba del dueño (ver «Pendiente:
@@ -19,11 +19,12 @@ propuestas ni identificadores de servicios.
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `893f39e`, desplegado el 2026-12-15 hacia las
-  21:20 (hora de Caracas, aprobado por Luis): Corregir venta corrige con qué se pagó la inicial de
-  Cashea. Entraron `893f39e` y `de43ef1` (bitácora), sin cambios de dependencias. Comprobado desde
-  fuera: `/login` 200, `/dashboard` y `/buscar-venta` sin sesión redirigen a `/login`,
-  `/api/asistente` y `/api/mcp` (POST) sin sesión dan 401. Antes: `9e3b359` (2026-12-14, 22:43, a
+- **Producción:** `pos.ganeshastores.com`, commit `9eec7d6`, desplegado el 2026-12-22 hacia las
+  21:45 (hora de Caracas, aprobado por Luis): módulo 24 y el botón «Cámara» de Buscar venta en el
+  teléfono. Sin cambios de dependencias. Comprobado desde fuera: `/login` 200, `/dashboard`,
+  `/buscar-venta` y `/novedades` sin sesión redirigen a `/login`, `/api/asistente` y `/api/mcp`
+  (POST) sin sesión dan 401, y la tienda en línea responde 200. Antes: `893f39e` (2026-12-15,
+  21:20): Corregir venta corrige con qué se pagó la inicial de Cashea. Antes: `9e3b359` (2026-12-14, 22:43, a
   pedido de Luis): Buscar venta con el desglose de cada venta. Antes:
   `107cc66` (2026-12-14, 9:51, con las tiendas abiertas, a pedido de Luis; la recarga de pm2 es
   escalonada): Buscar venta en el teléfono solo para el dueño. Antes: `e35dd9b` (2026-12-13,
@@ -63,7 +64,8 @@ propuestas ni identificadores de servicios.
    tiene la columna nueva).
 2. **SQL: aplicado el 2026-12-22**, con su verificación en la tabla de migraciones. El POS desplegado
    sigue funcionando con él.
-3. **Desplegar**, con aprobación de Luis. Las tiendas recargan la página una vez.
+3. **Desplegado el 2026-12-22 hacia las 21:45** (`9eec7d6`, aprobado por Luis). Las tiendas recargan
+   la página una vez.
 4. **Pruebas en la tienda:**
    - Con una cajera: un cambio real en el que lo nuevo valga menos que lo devuelto. La ventana dice
      cuánto queda para la tienda y deja confirmar.
