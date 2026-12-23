@@ -9,7 +9,7 @@ import LoyaltySettingsCard from '@/components/LoyaltySettingsCard';
 import { usePOSStore } from '@/store/usePOSStore'; // <-- 1. Importamos el contexto
 import { deleteSaleAction } from './actions';
 import ExcelJS from 'exceljs';
-import { ChevronDown, Maximize2 } from 'lucide-react';
+import { ChevronDown, Eye, Maximize2 } from 'lucide-react';
 import { formatVariant } from '@/lib/productVariant';
 import { isMissingColumnError, isMissingTableError } from '@/lib/supabaseErrors';
 import {
@@ -26,7 +26,16 @@ import {
 } from '@/lib/cashea';
 import ExchangeModal from '@/components/ExchangeModal';
 import SaleCorrectionModal from '@/components/SaleCorrectionModal';
-import { EXCHANGE_NO_DIFF_METHOD, exchangeCounts, isExchange, isMissingExchangeColumn, manualDiscountOf } from '@/lib/exchange';
+import VentaCompletaModal from '@/components/VentaCompleta';
+import {
+  EXCHANGE_NO_DIFF_METHOD,
+  exchangeCounts,
+  isExchange,
+  isMissingExchangeColumn,
+  isMissingLeftoverColumn,
+  leftoverOf,
+  manualDiscountOf,
+} from '@/lib/exchange';
 import { FIADO_CHANGED_EVENT } from '@/lib/fiado';
 
 // Venta fiada (db/fiado_01_enum.sql): cuenta como venta del día, pero su dinero
@@ -58,8 +67,12 @@ const prettyMethod = (m?: string | null) => (m ? m.replace(/_/g, ' ') : '');
 // Texto del/los método(s) de pago de una venta (usado en el Excel).
 // Pago simple: "punto de venta". Pago dividido: "efectivo ($50.00), cashea ($80.00)".
 const paymentToText = (sale: any) => {
-  // Cambio de producto sin diferencia de precio: no hubo cobro.
-  if (sale.payment_method === EXCHANGE_NO_DIFF_METHOD) return 'sin diferencia (cambio)';
+  // Cambio de producto sin diferencia de precio: no hubo cobro. Si sobró
+  // dinero, se dice cuánto quedó para la tienda (no suma en ninguna columna).
+  if (sale.payment_method === EXCHANGE_NO_DIFF_METHOD) {
+    const sobro = leftoverOf(sale);
+    return sobro > 0 ? `sin diferencia (cambio), $${sobro.toFixed(2)} para la tienda` : 'sin diferencia (cambio)';
+  }
   if (sale.payment_method === FIADO_METHOD) return 'Fiado';
   const m1 = prettyMethod(sale.payment_method) || 'N/A';
   if (!sale.payment_method_2) return m1;
@@ -115,8 +128,9 @@ const addSaleToBreakdown = (acc: Record<string, number>, sale: any) => {
 //   exchange     -> sales.kind / exchange_of_sale_id, sale_items.source_sale_item_id
 //                   (db/exchange_02_schema_and_rpc.sql)
 //   fiado        -> sales.fiado_paid_at (db/fiado_02_schema.sql)
-type ColFlags = { cashea: boolean; casheaMethod: boolean; exchange: boolean; fiado: boolean };
-const DEFAULT_FLAGS: ColFlags = { cashea: true, casheaMethod: true, exchange: true, fiado: true };
+//   leftover     -> sales.exchange_leftover_usd (db/exchange_03_discount.sql)
+type ColFlags = { cashea: boolean; casheaMethod: boolean; exchange: boolean; fiado: boolean; leftover: boolean };
+const DEFAULT_FLAGS: ColFlags = { cashea: true, casheaMethod: true, exchange: true, fiado: true, leftover: true };
 
 // Ejecuta un select y, si la BD todavía no tiene alguna de esas columnas,
 // reintenta sin ella (cada reintento apaga un flag, así que termina siempre).
@@ -128,6 +142,11 @@ async function selectWithFallback(
   let flags = { ...initial };
   for (;;) {
     const res = await run(flags);
+    if (res.error && flags.leftover && isMissingLeftoverColumn(res.error)) {
+      console.warn('[dashboard] sales.exchange_leftover_usd no existe aún (aplicar db/exchange_03_discount.sql); historial sin lo que sobró en los cambios.');
+      flags = { ...flags, leftover: false };
+      continue;
+    }
     if (res.error && flags.fiado && isMissingColumnError(res.error, 'fiado_paid_at')) {
       console.warn('[dashboard] sales.fiado_paid_at no existe aún (aplicar db/fiado_02_schema.sql); historial sin estado de fiado.');
       flags = { ...flags, fiado: false };
@@ -163,6 +182,7 @@ const historySelect = (flags: ColFlags) => `
   ${flags.cashea && flags.casheaMethod ? `${INITIAL_METHOD_COLS},` : ''}
   ${flags.exchange ? 'kind, exchange_of_sale_id,' : ''}
   ${flags.fiado ? 'fiado_paid_at,' : ''}
+  ${flags.leftover ? 'exchange_leftover_usd,' : ''}
   bcv_rate,
   payment_method,
   payment_ref,
@@ -324,6 +344,8 @@ export default function DashboardPage() {
   const [sourceSaleDates, setSourceSaleDates] = useState<Record<string, string>>({});
   // Venta sobre la que se abre el modal de cambio (null = cerrado).
   const [exchangeSaleId, setExchangeSaleId] = useState<string | null>(null);
+  // Venta que se está viendo completa, con el ojo de su fila (null = cerrada).
+  const [viewSaleId, setViewSaleId] = useState<string | null>(null);
   // Venta cuya referencia de pago se está viendo COMPLETA (null = cerrado).
   // En la tabla la referencia va recortada; el botón "ver" abre esta ficha.
   const [refSale, setRefSale] = useState<RefSale | null>(null);
@@ -359,13 +381,20 @@ export default function DashboardPage() {
   // «⤢ Ver en grande»: el mismo historial (mismas fechas, mismas filas) a
   // pantalla completa y con letra más grande. Se cierra con ✕ o con Esc; Esc no
   // la cierra mientras el cambio de producto o la referencia están abiertos
-  // encima (esos se cierran primero).
+  // encima (esos se cierran primero). La venta completa (el ojo) sí se cierra
+  // con Esc, y la vista en grande queda.
   const [historyBig, setHistoryBig] = useState(false);
+  useEffect(() => {
+    if (viewSaleId === null) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setViewSaleId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [viewSaleId]);
   useEffect(() => {
     if (!historyBig) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (exchangeSaleId !== null || refSale !== null) return;
+      if (exchangeSaleId !== null || refSale !== null || viewSaleId !== null) return;
       setHistoryBig(false);
     };
     const prevOverflow = document.body.style.overflow;
@@ -375,7 +404,7 @@ export default function DashboardPage() {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [historyBig, exchangeSaleId, refSale]);
+  }, [historyBig, exchangeSaleId, refSale, viewSaleId]);
 
   const parseSupabaseDate = (dateStr: string) => {
     if (!dateStr) return new Date();
@@ -1281,20 +1310,36 @@ export default function DashboardPage() {
             return (
             <tr key={sale.id} className={`hover:bg-slate-50 transition-colors ${exchange ? 'bg-amber-50/40' : ''}`}>
               <td className={`${cell} text-slate-600 whitespace-nowrap`}>
-                {parseSupabaseDate(sale.created_at).toLocaleString('es-VE', {
-                  timeZone: 'America/Caracas',
-                  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
-                })}
-                {exchange && (
-                  <span className={`block mt-1 w-fit ${tiny} font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded`}>
-                    🔁 Cambio{sourceDate ? ` · venta del ${parseSupabaseDate(sourceDate).toLocaleDateString('es-VE', { timeZone: 'America/Caracas', day: '2-digit', month: '2-digit' })}` : ''}
-                  </span>
-                )}
-                {hasReturns && (
-                  <span className={`block mt-1 w-fit ${tiny} font-bold uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded`}>
-                    Con cambio
-                  </span>
-                )}
+                {/* El ojo: la venta completa. Pequeño y junto a la fecha, como lo
+                    pidió el dueño (2026-12-22); el ::before agranda lo que se
+                    puede tocar sin agrandar el dibujo. */}
+                <div className="flex items-start gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewSaleId(sale.id)}
+                    title="Ver la venta completa"
+                    aria-label="Ver la venta completa"
+                    className={`relative shrink-0 inline-flex items-center justify-center rounded border border-yellow-300 bg-yellow-50 text-teal-700 hover:bg-yellow-100 transition cursor-pointer before:absolute before:-inset-2 before:content-[''] ${big ? 'w-6 h-6' : 'w-[22px] h-[22px] -mt-px'}`}
+                  >
+                    <Eye className={big ? 'w-4 h-4' : 'w-3.5 h-3.5'} aria-hidden />
+                  </button>
+                  <div>
+                    {parseSupabaseDate(sale.created_at).toLocaleString('es-VE', {
+                      timeZone: 'America/Caracas',
+                      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+                    })}
+                    {exchange && (
+                      <span className={`block mt-1 w-fit ${tiny} font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded`}>
+                        🔁 Cambio{sourceDate ? ` · venta del ${parseSupabaseDate(sourceDate).toLocaleDateString('es-VE', { timeZone: 'America/Caracas', day: '2-digit', month: '2-digit' })}` : ''}
+                      </span>
+                    )}
+                    {hasReturns && (
+                      <span className={`block mt-1 w-fit ${tiny} font-bold uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded`}>
+                        Con cambio
+                      </span>
+                    )}
+                  </div>
+                </div>
               </td>
               <td className={`${cell} text-slate-800 font-medium ${nameCell}`}>
                 {sale.customers?.full_name || 'Anónimo'}
@@ -1418,6 +1463,11 @@ export default function DashboardPage() {
                 <p className={`${small} text-slate-500 font-medium mt-0.5`}>
                   Bs. {(Number(sale.total_amount) * Number(sale.bcv_rate)).toFixed(2)}
                 </p>
+                {leftoverOf(sale) > 0 && (
+                  <p className={`${small} text-amber-700 font-semibold mt-0.5`}>
+                    ${leftoverOf(sale).toFixed(2)} para la tienda
+                  </p>
+                )}
                 {manualDiscount > 0 && (
                   <p className={`${small} text-rose-600 font-semibold mt-0.5`}>
                     🏷 Descuento: −${manualDiscount.toFixed(2)}
@@ -1755,6 +1805,9 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+
+      {/* --- LA VENTA COMPLETA (el ojo de cada fila del historial, módulo 24) --- */}
+      <VentaCompletaModal ventaId={viewSaleId} onClose={() => setViewSaleId(null)} />
 
       {/* --- MODAL DE CAMBIO DE PRODUCTO (se abre desde una fila del historial) --- */}
       <ExchangeModal

@@ -7,10 +7,15 @@
 // aquí se busca el producto por su código, se piden las ventas completas y se
 // marcan las líneas que ya se devolvieron en un cambio.
 //
+// De aquí salen también la venta completa del ojo del Historial de
+// transacciones y el Historial de devoluciones (módulo 24): son las mismas
+// ventas, con la misma consulta.
+//
 // Quién la ve: el dueño siempre; un cajero o vendedor con el permiso
 // profiles.can_buscar_venta, que el dueño enciende en Usuarios.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMissingLeftoverColumn } from '@/lib/exchange';
 import { isMissingColumnError, isMissingFunctionError } from '@/lib/supabaseErrors';
 
 export const BUSCAR_VENTA_SQL = 'db/buscar_venta_01.sql';
@@ -177,11 +182,13 @@ export interface VentaCompleta {
   cashea_initial_amount_2?: number | null;
   exchange_of_sale_id?: string | null;
   fiado_paid_at?: string | null;
+  /** Lo que sobró en un cambio y quedó para la tienda (leftoverOf). */
+  exchange_leftover_usd?: number | null;
 }
 
 // Lo mismo que muestra el Historial de transacciones: quién atendió, tasa,
 // referencia, pago dividido, canje, recargo, inicial de Cashea y fiado.
-const VENTA_SELECT = `
+const VENTA_SELECT_SIN_SOBRANTE = `
   id, created_at, total_amount, kind, customer_id, payment_method, payment_method_2,
   bcv_rate, payment_ref, payment_amount_1, payment_amount_2,
   redemption_discount_usd, redemption_points, punto_de_venta_surcharge_usd,
@@ -192,6 +199,9 @@ const VENTA_SELECT = `
   sale_items (id, product_id, custom_name, quantity, unit_price, subtotal,
               products (name, talla, color, sku_barcode))
 `;
+
+// Más lo que sobró en un cambio (db/exchange_03_discount.sql).
+const VENTA_SELECT = `exchange_leftover_usd, ${VENTA_SELECT_SIN_SOBRANTE}`;
 
 // La de antes del desglose: si la completa falla (una columna que falta, o
 // la relación con profiles), la pantalla sigue sirviendo para el cambio.
@@ -222,7 +232,12 @@ export async function fetchSalesFull(
   let select = VENTA_SELECT;
   for (const part of chunks(ids, IN_CHUNK)) {
     let { data, error } = await supabase.from('sales').select(select).in('id', part);
-    if (error && select === VENTA_SELECT) {
+    // Solo falta la columna del sobrante: el resto del desglose no se pierde.
+    if (error && select === VENTA_SELECT && isMissingLeftoverColumn(error)) {
+      select = VENTA_SELECT_SIN_SOBRANTE;
+      ({ data, error } = await supabase.from('sales').select(select).in('id', part));
+    }
+    if (error && select !== VENTA_SELECT_BASICA) {
       console.warn('[buscar-venta] sin desglose, se usa la consulta básica:', error.message);
       select = VENTA_SELECT_BASICA;
       ({ data, error } = await supabase.from('sales').select(select).in('id', part));
@@ -232,7 +247,7 @@ export async function fetchSalesFull(
   }
   return {
     sales: ids.map((id) => byId.get(id)).filter((s): s is VentaCompleta => !!s),
-    detalle: select === VENTA_SELECT,
+    detalle: select !== VENTA_SELECT_BASICA,
     error: null,
   };
 }
@@ -302,6 +317,104 @@ export async function fetchReturned(
     }
   }
   return returned;
+}
+
+// ---------------------------------------------------------------------------
+// Una venta completa (el ojo del historial) y los cambios de un período
+// ---------------------------------------------------------------------------
+
+export interface VentaConOrigen {
+  venta: VentaCompleta;
+  /** Si `venta` es un cambio, la venta de la que salió. */
+  origen: VentaCompleta | null;
+  /** Unidades ya devueltas por línea, de las dos. */
+  returned: Record<string, number>;
+  /** Abonado a cada venta fiada pendiente, de las dos. */
+  abonado: Record<string, number>;
+}
+
+/** La venta con su desglose y, si es un cambio, también la original. */
+export async function fetchVentaCompleta(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<{ data: VentaConOrigen | null; error: string | null }> {
+  const { sales, error } = await fetchSalesFull(supabase, [id]);
+  if (error) return { data: null, error };
+  const venta = sales[0];
+  if (!venta) return { data: null, error: 'La venta ya no existe (puede haber sido anulada).' };
+
+  let origen: VentaCompleta | null = null;
+  if (venta.exchange_of_sale_id) {
+    const src = await fetchSalesFull(supabase, [venta.exchange_of_sale_id]);
+    if (src.error) return { data: null, error: src.error };
+    origen = src.sales[0] ?? null;
+  }
+
+  const ventas = origen ? [venta, origen] : [venta];
+  const lineIds = ventas.flatMap((v) => (v.sale_items ?? []).filter((l) => Number(l.quantity) > 0).map((l) => l.id));
+  const [returned, abonado] = await Promise.all([
+    fetchReturned(supabase, lineIds),
+    fetchFiadoAbonado(supabase, ventas),
+  ]);
+  return { data: { venta, origen, returned, abonado }, error: null };
+}
+
+/** PostgREST corta en 1000 filas sin avisar: se pide de a esta cantidad. */
+const CAMBIOS_PAGE = 500;
+
+/**
+ * Los cambios de producto de una tienda entre dos días (AAAA-MM-DD, incluidos,
+ * hora de Caracas), del más reciente al más antiguo. Solo lectura; la tabla se
+ * lee con las mismas políticas que el Historial de transacciones.
+ */
+export async function fetchCambios(
+  supabase: SupabaseClient,
+  args: { storeId: string; desde: string; hasta: string },
+): Promise<{ cambios: VentaCompleta[]; error: string | null }> {
+  const cambios: VentaCompleta[] = [];
+  let select = VENTA_SELECT;
+  for (let from = 0; ; from += CAMBIOS_PAGE) {
+    const pedir = () => supabase
+      .from('sales')
+      .select(select)
+      .eq('store_id', args.storeId)
+      .eq('kind', 'exchange')
+      .gte('created_at', `${args.desde}T00:00:00.000-04:00`)
+      .lte('created_at', `${args.hasta}T23:59:59.999-04:00`)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + CAMBIOS_PAGE - 1);
+    let { data, error } = await pedir();
+    if (error && select === VENTA_SELECT && isMissingLeftoverColumn(error)) {
+      select = VENTA_SELECT_SIN_SOBRANTE;
+      ({ data, error } = await pedir());
+    }
+    if (error) return { cambios: [], error: error.message };
+    const rows = (data ?? []) as unknown as VentaCompleta[];
+    cambios.push(...rows);
+    if (rows.length < CAMBIOS_PAGE) return { cambios, error: null };
+  }
+}
+
+/** Minúsculas, sin tildes y con un solo espacio: para buscar en el navegador. */
+const sinTildes = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * ¿Este cambio coincide con lo escrito? Todas las palabras tienen que estar en
+ * el cliente (nombre o cédula) o en alguno de sus productos (nombre, código,
+ * talla o color), devueltos o entregados.
+ */
+export function cambioCoincide(v: VentaCompleta, texto: string): boolean {
+  const q = sinTildes(texto);
+  if (!q) return true;
+  const donde = sinTildes([
+    v.customers?.full_name, v.customer_id,
+    ...(v.sale_items ?? []).flatMap((l) => [
+      l.custom_name, l.products?.name, l.products?.sku_barcode, l.products?.talla, l.products?.color,
+    ]),
+  ].filter(Boolean).join(' '));
+  return q.split(' ').every((w) => donde.includes(w));
 }
 
 // ---------------------------------------------------------------------------
