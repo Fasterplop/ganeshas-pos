@@ -9,8 +9,8 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-22)
 
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
-  aprobado por el dueño el 2026-12-22:** construido y probado en local. **Sin aplicar y sin
-  desplegar** («Pendiente del módulo 24»).
+  aprobado por el dueño el 2026-12-22:** construido y probado en local. SQL aplicado ese mismo
+  día. **Falta desplegar** («Pendiente del módulo 24»).
 
 - **Corregir venta (módulo 21): corregir con qué se pagó la inicial de Cashea.** Pedido del
   2026-12-15. SQL aplicado y desplegado ese mismo día. Falta la prueba del dueño (ver «Pendiente:
@@ -33,9 +33,9 @@ propuestas ni identificadores de servicios.
   Antes, `75ede87` (2026-12-10, 22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21
   y 22 entraron a las 22:31 con `5810e41`; antes estaba `8f8c9d4` (2026-12-07).
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
-- **Último respaldo de la base:** 2026-12-10 22:16 (hora de Caracas), completo (esquema y datos: 39 tablas, 32.955
-  filas), antes de los SQL de los módulos 20 a 22. Carpeta `20261210-2116`. El anterior, del
-  2026-12-05, tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
+- **Último respaldo de la base:** 2026-12-22 (carpeta `20261222-1925`), completo (esquema y datos: 41
+  tablas, 35.533 filas), antes del SQL del módulo 24. El anterior es del 2026-12-10
+  (`20261210-2116`). El del 2026-12-05 tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
   respaldo automático diario del equipo solo cifra y copia a OneDrive los volcados que ya existen,
   no vuelca la base. `respaldo-pos.ps1` se lanza en una ventana propia de PowerShell 7 (pide datos
   ocultos), no desde la sesión de Claude.
@@ -59,12 +59,10 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente del módulo 24 (cambios con sobrante, el ojo y las devoluciones)
 
-1. **Volcado de la base antes del SQL.** El último que consta es `20261210-2116`, y desde entonces
-   entraron dos SQL. Lo hace Luis con `respaldo-pos.ps1`, en su propia ventana.
-2. **SQL:** `db/exchange_03_discount.sql` **entero**, con las tiendas cerradas. Agrega una columna a
-   `sales` y cambia `register_exchange`. Verificación: `versiones_de_la_funcion` 1, `parametros` 11,
-   `columna_sobrante` y `valida_sobrante` en true, `cambios_con_sobrante` 0. Va antes que el front;
-   el POS desplegado sigue funcionando con él.
+1. **Volcado de la base antes del SQL: hecho el 2026-12-22** (`20261222-1925`; su esquema todavía no
+   tiene la columna nueva).
+2. **SQL: aplicado el 2026-12-22**, con su verificación en la tabla de migraciones. El POS desplegado
+   sigue funcionando con él.
 3. **Desplegar**, con aprobación de Luis. Las tiendas recargan la página una vez.
 4. **Pruebas en la tienda:**
    - Con una cajera: un cambio real en el que lo nuevo valga menos que lo devuelto. La ventana dice
@@ -75,8 +73,8 @@ propuestas ni identificadores de servicios.
    - En Buscar venta, «Historial de devoluciones»: sale el cambio, se encuentra por producto, por
      código y por cliente, y «Ver venta original» abre la venta.
    - Un cambio normal, con diferencia, como siempre.
-5. **Visto de paso, sin tocar:** en el teléfono, en Buscar venta, el botón «Cámara» se sale un poco
-   de su recuadro. Ya pasaba antes.
+5. **De paso:** en el teléfono, en Buscar venta, el botón «Cámara» se salía de su recuadro (51 px a
+   390 de ancho). Corregido el mismo día; en la computadora mide igual.
 
 ## Pendiente: inicial de Cashea en Corregir venta (módulo 21)
 
@@ -177,6 +175,7 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/exchange_03_discount.sql` (módulo 24) | 2026-12-22 | Verificación: `versiones_de_la_funcion` 1, `parametros` 11, `columna_sobrante`, `valida_sobrante`, `valida_descuento` y `exige_caja_o_dueno` en true, `cambios_con_sobrante` 0. `ventas_que_cambian_de_credito` 7: son los cambios registrados con descuento desde la versión anterior, lo esperado al volver a correr el archivo; la fórmula del crédito no cambió |
 | `db/ventas_correccion_02_inicial_cashea.sql` | 2026-12-15 | Verificación: `funcion`, `corrige_inicial`, `cerrada_para_anon` y `abierta_para_dueno` en true |
 | `db/buscar_venta_01.sql` | 2026-12-13 | Verificación: `columna` 1, `con_permiso` 0; `guard_protege`, `trigger_permisos`, `indice`, `rpc` y `permisos_rpc` en true |
 | `db/asistente_01_ventas.sql` | 2026-12-10 | Verificación: `ventas_por_producto`, `que_pedir`, `sin_ventas`, `resumen_ventas` y `cerradas_para_anon` en true |
