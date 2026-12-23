@@ -9,12 +9,15 @@
 // «🔁 Cambiar», que abre la misma ventana de cambio del historial
 // (ExchangeModal); esta pantalla no registra nada por su cuenta.
 //
+// Junto al título, «Historial de devoluciones» abre la lista de los cambios de
+// la tienda (HistorialDevoluciones, módulo 24).
+//
 // La búsqueda la hace el RPC buscar_ventas_por_producto
 // (db/buscar_venta_01.sql), que comprueba rol, permiso y tienda. Sin ese SQL,
 // la pantalla dice qué archivo falta.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, ScanBarcode, X } from 'lucide-react';
+import { History, RefreshCw, ScanBarcode, X } from 'lucide-react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { usePOSStore } from '@/store/usePOSStore';
@@ -36,6 +39,7 @@ import {
   type ProductoBuscado,
   type VentaCompleta,
 } from '@/lib/buscarVenta';
+import HistorialDevoluciones from './HistorialDevoluciones';
 import TarjetaVenta from './TarjetaVenta';
 
 interface Item {
@@ -112,6 +116,7 @@ export default function BuscarVentaPage() {
   const [res, setRes] = useState<Resultado | null>(null);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [cambioSaleId, setCambioSaleId] = useState<string | null>(null);
+  const [historial, setHistorial] = useState(false);
 
   // La lista de ids como texto: una dependencia estable para el efecto.
   const idsKey = productos.map((p) => p.id).join(',');
@@ -219,7 +224,16 @@ export default function BuscarVentaPage() {
           <ScanBarcode className="h-5 w-5" aria-hidden />
         </div>
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-slate-800 md:text-2xl">Buscar venta</h1>
+          <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 md:mb-0">
+            <h1 className="text-xl font-bold text-slate-800 md:text-2xl">Buscar venta</h1>
+            <button
+              type="button"
+              onClick={() => setHistorial(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0f5c5c] px-3.5 py-1 text-sm font-bold text-white transition hover:bg-[#0a4545]"
+            >
+              <History className="h-4 w-4" aria-hidden /> Historial de devoluciones
+            </button>
+          </div>
           <p className="text-sm text-slate-500">
             {currentStore ? <strong className="text-teal-700">{currentStore.name}</strong> : 'Elige una tienda'}
             {' · '}todas las ventas de un producto, sin elegir fechas
@@ -367,6 +381,12 @@ export default function BuscarVentaPage() {
         onClose={() => { setCambioSaleId(null); focusInput(); }}
         initialSaleId={cambioSaleId}
         onDone={() => setRefresh((r) => r + 1)}
+      />
+
+      <HistorialDevoluciones
+        isOpen={historial}
+        onClose={() => { setHistorial(false); focusInput(); }}
+        storeId={storeId}
       />
     </div>
   );
