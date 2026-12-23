@@ -6,7 +6,11 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-15)
+## Estado (2026-12-22)
+
+- **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
+  aprobado por el dueño el 2026-12-22:** construido y probado en local. **Sin aplicar y sin
+  desplegar** («Pendiente del módulo 24»).
 
 - **Corregir venta (módulo 21): corregir con qué se pagó la inicial de Cashea.** Pedido del
   2026-12-15. SQL aplicado y desplegado ese mismo día. Falta la prueba del dueño (ver «Pendiente:
@@ -52,6 +56,27 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente del módulo 24 (cambios con sobrante, el ojo y las devoluciones)
+
+1. **Volcado de la base antes del SQL.** El último que consta es `20261210-2116`, y desde entonces
+   entraron dos SQL. Lo hace Luis con `respaldo-pos.ps1`, en su propia ventana.
+2. **SQL:** `db/exchange_03_discount.sql` **entero**, con las tiendas cerradas. Agrega una columna a
+   `sales` y cambia `register_exchange`. Verificación: `versiones_de_la_funcion` 1, `parametros` 11,
+   `columna_sobrante` y `valida_sobrante` en true, `cambios_con_sobrante` 0. Va antes que el front;
+   el POS desplegado sigue funcionando con él.
+3. **Desplegar**, con aprobación de Luis. Las tiendas recargan la página una vez.
+4. **Pruebas en la tienda:**
+   - Con una cajera: un cambio real en el que lo nuevo valga menos que lo devuelto. La ventana dice
+     cuánto queda para la tienda y deja confirmar.
+   - Con el dueño: ese cambio sale en Novedades, con el contador rojo, y el total del día no sube
+     por ese monto. En el Historial de Transacciones, el ojo de esa fila abre lo que compró y lo
+     que cambió; el de una venta normal, su desglose.
+   - En Buscar venta, «Historial de devoluciones»: sale el cambio, se encuentra por producto, por
+     código y por cliente, y «Ver venta original» abre la venta.
+   - Un cambio normal, con diferencia, como siempre.
+5. **Visto de paso, sin tocar:** en el teléfono, en Buscar venta, el botón «Cámara» se sale un poco
+   de su recuadro. Ya pasaba antes.
 
 ## Pendiente: inicial de Cashea en Corregir venta (módulo 21)
 
@@ -193,6 +218,13 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-22, módulo 24.** El dueño pidió poder terminar un cambio aunque sobre dinero (queda
+  para la tienda, no se devuelve), ver la venta completa desde el historial y tener un historial de
+  devoluciones en Buscar venta. `register_exchange` pasa a 11 parámetros en su mismo archivo. Por
+  primera vez el POS se probó en el navegador contra una base local (Postgres y PostgREST en Docker,
+  con un inicio de sesión de mentira) en vez de en solo lectura contra producción: así se pudieron
+  confirmar cambios de verdad (README, módulo 24). Al arrancar, `next dev` crea un `AGENTS.md` en la
+  raíz: es suyo, no se sube.
 - **2026-12-15, Corregir venta: la inicial de Cashea.** En una venta con Cashea, la ventana de
   corrección no dejaba cambiar con qué se pagó la inicial (todo el pago salía bloqueado). Ahora se
   corrige el método de la inicial o se divide en dos; el método de la venta y el monto de la
