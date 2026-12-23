@@ -244,7 +244,7 @@ export default function BuscarVentaPage() {
       {/* Escanear */}
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <form onSubmit={onSubmit} className="flex items-center gap-2">
-          <div className="flex flex-1 items-center gap-2 rounded-lg border-2 border-teal-700 bg-white px-3 py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border-2 border-teal-700 bg-white px-3 py-2">
             <ScanBarcode className="h-5 w-5 shrink-0 text-teal-700" aria-hidden />
             <input
               ref={inputRef}
