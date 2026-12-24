@@ -6,8 +6,11 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-23)
+## Estado (2026-12-24)
 
+- **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** programado y
+  probado, **sin desplegar**. No lleva SQL. Faltan el token, su línea en el servidor y el despliegue
+  («Pendiente del módulo 26»).
 - **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** SQL aplicado y
   desplegado ese mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
@@ -61,6 +64,17 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente del módulo 26 (inventario para el asistente de Instagram)
+
+1. **Token:** Luis ejecuta `node scripts/token-instagram.mjs` y lo guarda en 1Password.
+2. **Servidor:** añadir la línea `INSTAGRAM_API_TOKEN_SHA256=…` a `/root/ganeshas-pos/.env.local`
+   (copia previa del archivo). Es la huella, no el token.
+3. **Desplegar**, con aprobación de Luis. No cambia dependencias ni la base; se puede volver atrás.
+4. **Comprobar desde fuera:** sin token, 401; con el token, un producto conocido, y que precio y
+   unidades coincidan con Inventario.
+5. **Entregar** la URL, el ejemplo (README, módulo 26) y el token, este último con un enlace de
+   1Password que caduque, nunca por el chat.
 
 ## Pendiente del módulo 25 (Crediagro en la caja)
 
@@ -240,6 +254,11 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-24, módulo 26.** Pidieron una ruta de solo lectura para que el asistente de Instagram
+  consulte el inventario. Decisiones: token propio, guardado en el servidor solo como sha256 (sin
+  tabla nueva, así que sin SQL); separado de Finanzas; talla por rangos, porque una lectura de datos
+  reales mostró `39/40` y la misma talla como XXL y 2XL. Las dos funciones que limpian el texto de
+  búsqueda de Gani pasan a `src/lib/search.ts`, sin cambios, para que las usen los dos.
 - **2026-12-23, módulo 25.** La tienda ya tiene Crediagro y el dueño pidió activarlo: existía la
   propuesta del 2026-11-27, pero no estaba programada. Decisiones: encendido en las dos tiendas, con
   inicial como Cashea, y el logo de la foto que mandó. Crediagro comparte con Cashea las columnas de

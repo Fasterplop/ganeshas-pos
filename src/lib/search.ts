@@ -15,3 +15,12 @@ export const normalizeSearch = (s: string | null | undefined): string =>
  * ya limpio de los caracteres que rompen el filtro `.or()` de PostgREST.
  */
 export const ilikeWords = (term: string): string => `%${term.trim().split(/\s+/).join('%')}%`;
+
+// Caracteres que rompen el filtro .or() de PostgREST o que la persona no
+// quiso usar como comodín.
+export const cleanTerm = (s: string) => s.replace(/[,()%_*\\:"']/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Los nombres se guardan casi siempre en mayúsculas y sin tildes
+// («BOLIGRAFO»): una letra con tilde que escriba la persona vale por
+// cualquier letra en esa posición, así «bolígrafo» encuentra «BOLIGRAFO».
+export const accentTolerant = (pattern: string) => pattern.replace(/[áéíóúüÁÉÍÓÚÜ]/g, '_');

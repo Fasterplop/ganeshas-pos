@@ -4,16 +4,7 @@
 import { z } from 'zod';
 import { defineAsistenteTool, TODOS, CAJA } from '../contexto';
 import { activeStores } from '../tiendas';
-import { ilikeWords } from '@/lib/search';
-
-// Caracteres que rompen el filtro .or() de PostgREST o que la persona no
-// quiso usar como comodín.
-const cleanTerm = (s: string) => s.replace(/[,()%_*\\:"']/g, ' ').replace(/\s+/g, ' ').trim();
-
-// Los nombres se guardan casi siempre en mayúsculas y sin tildes
-// («BOLIGRAFO»): una letra con tilde que escriba la persona vale por
-// cualquier letra en esa posición, así «bolígrafo» encuentra «BOLIGRAFO».
-const accentTolerant = (pattern: string) => pattern.replace(/[áéíóúüÁÉÍÓÚÜ]/g, '_');
+import { accentTolerant, cleanTerm, ilikeWords } from '@/lib/search';
 
 interface PricedRow {
   id: string;

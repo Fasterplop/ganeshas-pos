@@ -381,6 +381,43 @@ Propuesta «Crediagro en la caja» del 2026-11-27, aprobada por el dueño el 202
 * **Para instalar:** respaldo; `db/crediagro_01_enum.sql` solo (verificación: `metodo_crediagro` true); `db/crediagro_02_interruptor.sql` (verificación: `columna` y `regla` true, `tiendas_encendidas` 2 y `tiendas` 2); `db/ventas_correccion_02_inicial_cashea.sql` (verificación: las cinco en true); después, el front.
 * **Cómo se probó:** en un Postgres 17 local (Docker), con el esquema del respaldo del 2026-12-22 y datos inventados: los tres SQL aplicados dos veces, cada uno en una transacción, como el SQL Editor; el 02 se detiene si falta el 01; 23 comprobaciones de reglas, permisos, cambio y anulación. En el navegador, contra esa base: ventas de verdad con Crediagro (simple, dividida, inicial dividida), con Cashea y con Punto de Venta, en la computadora y en el teléfono; Reportes de un día calculado a mano, como dueño y como cajera; los dos Excel; Finanzas; corregir la inicial; apagar y encender en Usuarios; y todo otra vez sin los SQL.
 
+### 26. Inventario para el asistente de Instagram 📷
+Pedido del 2026-12-24: que el asistente que responde en Instagram consulte precio, oferta y existencias en el inventario de verdad. Es una sola ruta, de **solo lectura**, sin SQL nuevo: `GET /api/instagram/inventario` (`src/app/api/instagram/inventario/route.ts`, `src/lib/instagram/`).
+
+```bash
+curl -H "Authorization: Bearer gig_…" "https://pos.ganeshastores.com/api/instagram/inventario?texto=blusa%20lino&talla=M&color=rojo"
+```
+```json
+{
+  "productos": [
+    {
+      "nombre": "BLUSA LINO",
+      "codigo": "ROP-000001",
+      "talla": "M",
+      "color": "ROJO",
+      "precio_usd": 20,
+      "precio_oferta_usd": 17,
+      "disponible": [
+        { "tienda": "Tienda de Juguetes", "cantidad": 0 },
+        { "tienda": "Tienda de Ropa", "cantidad": 3 }
+      ],
+      "tienda": "Tienda de Ropa"
+    }
+  ],
+  "hay_mas": false
+}
+```
+
+* **Parámetros.** `texto` (obligatorio, de 2 a 80 caracteres): parte del nombre o del código. `talla` y `color`: opcionales. `limite`: de 1 a 20; sin él, 20, y si se pide más, también 20. `hay_mas` avisa de que hubo más resultados: toca preguntar talla o color.
+* **Talla.** Se compara entera («L» no trae «XL», «6» no trae «6.5»). En un rango vale cada extremo («39» encuentra «39/40»), y XXL y 2XL son la misma, porque en el inventario están de las dos formas. **Color:** basta con que aparezca («azul» encuentra «AZUL MARINO»), en masculino o femenino («roja» encuentra «ROJO»).
+* **Productos sin talla o sin color cargados** (muchos en Juguetes) salen con `null` y **no aparecen si se filtra por ese dato**. Si una búsqueda con filtros viene vacía, el asistente debe repetirla solo con `texto` antes de decir que no hay.
+* **Qué devuelve.** Solo productos activos. El precio con oferta sale de `v_products_priced`: es el que cobra la caja. `precio_oferta_usd` es `null` si no hay oferta vigente; `cantidad` es `null` si esa tienda no lleva registro del producto, y 0 si se agotó o si el conteo quedó negativo. Sin caché: cada llamada lee la base.
+* **Errores.** 400 (parámetro mal, dice cuál), 401 (token), 405 (cualquier método que no sea GET), 500 (no se pudo consultar; el detalle queda en el log), 503 (falta la variable en el servidor). Sin resultados es un 200 con `"productos": []`.
+* **Token propio.** No es una sesión ni un token de Finanzas: ese no abre esto y este no abre Finanzas ni el conector de ChatGPT. En el servidor solo está su sha256 (`INSTAGRAM_API_TOKEN_SHA256` en `.env.local`). Se crea con `node scripts/token-instagram.mjs`, que lo deja en el portapapeles para guardarlo en 1Password y muestra la línea del servidor. **Cambiarlo o anularlo:** cambiar o quitar esa línea y recargar el POS.
+* **Qué impide que escriba.** El código solo tiene SELECT, sobre tres fuentes escritas a mano (`v_products_priced`, `store_stock` y `stores`) y columna por columna; la petición no puede elegir otra. No es una barrera de la base: la ruta usa la clave de servicio, como el resto del código de servidor. Quien añada algo a `src/lib/instagram/` tiene que mantenerlo así.
+* **Para instalar:** crear el token; poner la línea en el `.env.local` del servidor; desplegar. Sin la línea, la ruta responde 503 y el resto del POS sigue igual.
+* **Cómo se probó:** 57 comprobaciones contra un Postgres 17 y un PostgREST locales (Docker), con el esquema del respaldo del 2026-12-22 y datos inventados: token (ausente, equivocado, de Finanzas, en la URL), métodos de escritura, oferta vigente y vencida, stock negativo y ausente, producto eliminado, tallas, colores, límites, parámetros malos e intento de colar otro filtro; sin la variable (503) y con la base caída (500). A la base solo llegaron GET. Además, una lectura de unos 480 productos reales: de ahí salieron las reglas de los rangos y de XXL/2XL. `npm run build` sin errores y `npm run lint` igual que antes.
+
 ## 📲 Notificación WhatsApp post-venta (Cloud API de Meta + n8n)
 
 Al finalizar una venta con cliente asociado que tenga teléfono **y consentimiento registrado**, el POS envía automáticamente un WhatsApp con los puntos ganados y el acumulado global (plantilla `confirmacion_compra_puntos2`, idioma `es`).
