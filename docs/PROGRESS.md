@@ -9,8 +9,8 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-24)
 
 - **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** desplegado
-  ese mismo día, con las tiendas cerradas. No lleva SQL. Faltan la prueba con el token de verdad y
-  entregarlo («Pendiente del módulo 26»).
+  ese mismo día, con las tiendas cerradas. No lleva SQL. Probado con el token de
+  verdad. Falta entregarlo («Pendiente del módulo 26»).
 - **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** SQL aplicado y
   desplegado ese mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
@@ -77,8 +77,8 @@ propuestas ni identificadores de servicios.
    `/root/respaldos-env/ganeshas-pos/env.local.antes-instagram`.
 3. **Desplegado el 2026-12-24 hacia las 22:15** (`a9d4d83`, aprobado por Luis). Las tiendas recargan
    la página una vez.
-4. **Probar con el token de verdad** (lo hace Luis): que responda 200 y que precio y unidades de un
-   producto conocido coincidan con Inventario. Sin token ya se comprobó que da 401.
+4. **Probado con el token de verdad el 2026-12-24** (lo ejecutó Luis): responde 200 con productos,
+   precio y unidades por tienda. Falta comparar un producto con Inventario.
 5. **Entregar** la URL, el ejemplo (README, módulo 26) y el token, este último con un enlace de
    1Password que caduque, nunca por el chat.
 
