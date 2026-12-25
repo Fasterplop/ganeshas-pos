@@ -8,9 +8,9 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-24)
 
-- **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** programado y
-  probado, **sin desplegar**. No lleva SQL. Faltan el token, su línea en el servidor y el despliegue
-  («Pendiente del módulo 26»).
+- **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** desplegado
+  ese mismo día, con las tiendas cerradas. No lleva SQL. Faltan la prueba con el token de verdad y
+  entregarlo («Pendiente del módulo 26»).
 - **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** SQL aplicado y
   desplegado ese mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
@@ -24,9 +24,13 @@ propuestas ni identificadores de servicios.
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `4e8124e`, desplegado el 2026-12-23 hacia las
-  14:34 (hora de Caracas, aprobado por Luis): módulo 25, Crediagro en la caja. Sin cambios de
-  dependencias. Comprobado desde fuera: `/login` 200, `/dashboard`, `/pos`, `/buscar-venta`,
+- **Producción:** `pos.ganeshastores.com`, commit `a9d4d83`, desplegado el 2026-12-24 hacia las
+  22:15 (hora de Caracas, aprobado por Luis, tiendas cerradas): módulo 26, inventario para el
+  asistente de Instagram. Sin cambios de dependencias. Comprobado desde fuera: `/login` 200,
+  `/dashboard` y `/pos` sin sesión redirigen a `/login`, `/api/instagram/inventario` sin token o con
+  uno falso da 401 y con POST o DELETE 405, `/api/mcp` (POST) y `/api/fin-agent/context` sin token
+  dan 401 y la tienda en línea responde 200. Sin errores nuevos en el log. Antes: `4e8124e`
+  (2026-12-23, hacia las 14:34): módulo 25, Crediagro en la caja. Comprobado desde fuera: `/login` 200, `/dashboard`, `/pos`, `/buscar-venta`,
   `/novedades`, `/users`, `/finanzas/cashea` y `/finanzas/crediagro` sin sesión redirigen a
   `/login`, `/api/asistente` y `/api/mcp` (POST) sin sesión dan 401, `/crediagro.png` es el del
   repo y la tienda en línea responde 200. Antes: `9eec7d6` (2026-12-22, 21:45): módulo 24 y el botón
@@ -67,12 +71,14 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente del módulo 26 (inventario para el asistente de Instagram)
 
-1. **Token:** Luis ejecuta `node scripts/token-instagram.mjs` y lo guarda en 1Password.
-2. **Servidor:** añadir la línea `INSTAGRAM_API_TOKEN_SHA256=…` a `/root/ganeshas-pos/.env.local`
-   (copia previa del archivo). Es la huella, no el token.
-3. **Desplegar**, con aprobación de Luis. No cambia dependencias ni la base; se puede volver atrás.
-4. **Comprobar desde fuera:** sin token, 401; con el token, un producto conocido, y que precio y
-   unidades coincidan con Inventario.
+1. **Token: creado el 2026-12-24** y guardado en 1Password por Luis.
+2. **Servidor:** la línea `INSTAGRAM_API_TOKEN_SHA256=…` (la huella, no el token) está en
+   `/root/ganeshas-pos/.env.local` desde el 2026-12-24. Copia previa del archivo:
+   `/root/respaldos-env/ganeshas-pos/env.local.antes-instagram`.
+3. **Desplegado el 2026-12-24 hacia las 22:15** (`a9d4d83`, aprobado por Luis). Las tiendas recargan
+   la página una vez.
+4. **Probar con el token de verdad** (lo hace Luis): que responda 200 y que precio y unidades de un
+   producto conocido coincidan con Inventario. Sin token ya se comprobó que da 401.
 5. **Entregar** la URL, el ejemplo (README, módulo 26) y el token, este último con un enlace de
    1Password que caduque, nunca por el chat.
 
