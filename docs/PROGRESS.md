@@ -6,8 +6,14 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-24)
+## Estado (2026-12-26)
 
+- **Módulo 27 (lo que pasas a la otra tienda ya es de esa tienda), aprobado por el dueño:**
+  programado y probado en local el 2026-12-26. **Sin aplicar ni desplegar** («Pendiente del
+  módulo 27»).
+- **Revisión del costo del inventario:** el dueño vio un salto y quiere saber si es un error.
+  Comparados los respaldos del 5, 10 y 22 de diciembre, no aparece ningún salto entre ellos. Falta
+  el dato de hoy: `db/inventario_00_diagnostico.sql` (solo lee). Las cifras no van aquí.
 - **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** desplegado
   ese mismo día, con las tiendas cerradas. No lleva SQL. Probado con el token de
   verdad. Falta entregarlo («Pendiente del módulo 26»).
@@ -68,6 +74,23 @@ propuestas ni identificadores de servicios.
   ventas y stock en el ChatGPT del dueño (22). Toda la IA va con OpenAI. Probados en producción con
   una cuenta de dueño; el arreglo de modo oscuro (`0d81533`) se desplegó a las 22:46. Pendientes,
   abajo.
+
+## Pendiente del módulo 27 (lo que pasas ya es de esa tienda)
+
+1. **Volcado de la base antes del SQL** (`respaldo-pos.ps1`, en su propia ventana). El último es del
+   2026-12-22.
+2. **SQL, con las tiendas cerradas y en este orden:** `db/traslados_02_propios.sql` y
+   `db/traslados_03_lo_ya_pasado.sql` (el dueño eligió que lo ya pasado quede en la tienda donde
+   está). Guardar la lista que devuelve el 03 fuera del repo.
+3. **Desplegar**, con aprobación de Luis. Las tiendas recargan la página una vez.
+4. **Pruebas en la tienda:**
+   - Enviar algo que la otra tienda ya tiene: pregunta «¿Unirlo?». Decir que sí y confirmar allá: se
+     suma a su producto.
+   - Enviar parte de algo que la otra tienda no tiene y confirmar: allá sale con código propio y
+     lápiz; cambiarle el precio y ver que en la primera no se mueve.
+   - Enviar todas las unidades de otro: en la primera tienda deja de salir.
+   - Pasar por la caja una pieza con la etiqueta vieja: entra directo, al precio de esa tienda.
+   - En Inventario ya no queda nada con unidades marcado «De Tienda de…».
 
 ## Pendiente del módulo 26 (inventario para el asistente de Instagram)
 
@@ -260,6 +283,16 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-26, módulo 27 y revisión del inventario.** El dueño aprobó la propuesta del 2026-12-22 y
+  pidió que, si la otra tienda ya tiene el producto, pregunte si se une. Decisiones: el producto
+  cambia de tienda al confirmar, no al enviar (así «Falta algo» y «Deshacer» no cambian); lo ya
+  pasado también se convierte. `receive_shipment` y `undo_shipment` se mudan a
+  `db/traslados_02_propios.sql`; antes se comprobó que las de producción (esquema del respaldo del
+  2026-12-22) eran idénticas a las del repo. Hasta ese respaldo nadie había unido nunca una pieza
+  con un producto de la otra tienda. Para la revisión del inventario, Luis autorizó leer de los
+  volcados solo productos, stock, precios, cantidades vendidas y traslados, en una base local sin
+  red que se borró al terminar. Los cambios de stock no guardan quién los hizo ni cuándo: queda como
+  posible mejora.
 - **2026-12-24, módulo 26.** Pidieron una ruta de solo lectura para que el asistente de Instagram
   consulte el inventario. Decisiones: token propio, guardado en el servidor solo como sha256 (sin
   tabla nueva, así que sin SQL); separado de Finanzas; talla por rangos, porque una lectura de datos

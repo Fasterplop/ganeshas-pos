@@ -657,211 +657,11 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 5. Recibir: «Todo llegó» (p_missing vacío) o «Falta algo»
---    (p_missing = [{ item_id, missing }]). Lo que falta vuelve al origen.
---    Devuelve jsonb: { shipment_id, status, missing }.
+-- 5 y 6. Recibir y deshacer.
+--    receive_shipment(uuid, jsonb) y undo_shipment(uuid) viven ahora en
+--    db/traslados_02_propios.sql (versión vigente: al confirmar, lo que la tienda
+--    no tenía pasa a ser suyo). Correr ese archivo después de este.
 -- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.receive_shipment(
-  p_shipment_id uuid,
-  p_missing     jsonb DEFAULT NULL
-) RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  v_uid      uuid := auth.uid();
-  v_role     text;
-  v_assigned uuid;
-  v_active   boolean;
-  s          public.store_shipments%ROWTYPE;
-  it         record;
-  v_total    integer := 0;
-  v_now      integer;
-BEGIN
-  SELECT role::text, assigned_store_id, is_active
-    INTO v_role, v_assigned, v_active
-    FROM public.profiles WHERE id = v_uid;
-  IF v_role IS NULL OR NOT COALESCE(v_active, false) OR v_role NOT IN ('owner', 'cashier') THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED';
-  END IF;
-  IF p_shipment_id IS NULL THEN
-    RAISE EXCEPTION 'INVALID_ARGUMENTS';
-  END IF;
-
-  SELECT * INTO s FROM public.store_shipments WHERE id = p_shipment_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'SHIPMENT_NOT_FOUND';
-  END IF;
-  IF v_role <> 'owner' AND v_assigned IS DISTINCT FROM s.to_store_id THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED_STORE';
-  END IF;
-  IF s.status <> 'pendiente' THEN
-    RAISE EXCEPTION 'SHIPMENT_NOT_PENDING';
-  END IF;
-
-  IF p_missing IS NOT NULL AND jsonb_typeof(p_missing) <> 'array' THEN
-    RAISE EXCEPTION 'MISSING_INVALID';
-  END IF;
-
-  -- Cada faltante es de una pieza de ESTE envío y no supera lo enviado.
-  IF EXISTS (
-    SELECT 1
-      FROM jsonb_array_elements(COALESCE(p_missing, '[]'::jsonb)) m
-      LEFT JOIN public.store_shipment_items si
-             ON si.id = NULLIF(m->>'item_id', '')::uuid AND si.shipment_id = s.id
-     WHERE si.id IS NULL
-        OR NULLIF(m->>'missing', '')::integer IS NULL
-        OR (m->>'missing')::integer < 0
-        OR (m->>'missing')::integer > si.quantity
-  ) THEN
-    RAISE EXCEPTION 'MISSING_INVALID';
-  END IF;
-  -- Cada pieza una sola vez: repetida, devolvería dos veces lo que falta.
-  IF (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(p_missing, '[]'::jsonb)))
-     <> (SELECT COUNT(DISTINCT m->>'item_id') FROM jsonb_array_elements(COALESCE(p_missing, '[]'::jsonb)) m) THEN
-    RAISE EXCEPTION 'MISSING_INVALID';
-  END IF;
-
-  -- Bloquear las filas que se tocan, en orden fijo.
-  PERFORM 1
-     FROM public.store_stock st
-    WHERE (st.product_id, st.store_id) IN (
-            SELECT si.target_product_id, s.to_store_id FROM public.store_shipment_items si WHERE si.shipment_id = s.id
-            UNION
-            SELECT si.product_id, s.from_store_id FROM public.store_shipment_items si WHERE si.shipment_id = s.id)
-    ORDER BY st.product_id, st.store_id
-      FOR UPDATE;
-
-  FOR it IN
-    SELECT si.*, (m->>'missing')::integer AS m_qty, tp.sku_barcode AS target_sku
-      FROM jsonb_array_elements(COALESCE(p_missing, '[]'::jsonb)) m
-      JOIN public.store_shipment_items si ON si.id = (m->>'item_id')::uuid
-      JOIN public.products tp ON tp.id = si.target_product_id
-     WHERE (m->>'missing')::integer > 0
-     ORDER BY si.sort
-  LOOP
-    SELECT COALESCE(stock, 0) INTO v_now
-      FROM public.store_stock WHERE product_id = it.target_product_id AND store_id = s.to_store_id;
-    IF v_now - it.m_qty < LEAST(0, it.target_stock_after - it.quantity) THEN
-      RAISE EXCEPTION 'SOLD_IN_DESTINATION:%', it.target_sku;
-    END IF;
-
-    UPDATE public.store_stock SET stock = COALESCE(stock, 0) - it.m_qty
-     WHERE product_id = it.target_product_id AND store_id = s.to_store_id;
-    UPDATE public.store_stock SET stock = COALESCE(stock, 0) + it.m_qty
-     WHERE product_id = it.product_id AND store_id = s.from_store_id;
-    UPDATE public.store_shipment_items SET missing = it.m_qty WHERE id = it.id;
-    v_total := v_total + it.m_qty;
-  END LOOP;
-
-  UPDATE public.store_shipments
-     SET status = CASE WHEN v_total > 0 THEN 'incompleto' ELSE 'recibido' END,
-         received_by = v_uid,
-         received_at = now()
-   WHERE id = s.id;
-
-  -- Una variante nueva de la que no llegó nada se da de baja.
-  IF v_total > 0 THEN
-    PERFORM public._traslado_cleanup_variant(si.target_product_id)
-       FROM public.store_shipment_items si
-      WHERE si.shipment_id = s.id AND si.created_variant AND si.missing > 0;
-  END IF;
-
-  RETURN jsonb_build_object(
-    'shipment_id', s.id,
-    'status', CASE WHEN v_total > 0 THEN 'incompleto' ELSE 'recibido' END,
-    'missing', v_total);
-END;
-$$;
-
--- ----------------------------------------------------------------------------
--- 6. Deshacer: todo lo que llegó vuelve a la tienda de origen.
---    Devuelve jsonb: { shipment_id, status, pieces }.
--- ----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.undo_shipment(p_shipment_id uuid)
-RETURNS jsonb
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-DECLARE
-  v_uid      uuid := auth.uid();
-  v_role     text;
-  v_assigned uuid;
-  v_active   boolean;
-  s          public.store_shipments%ROWTYPE;
-  it         record;
-  v_back     integer;
-  v_now      integer;
-  v_total    integer := 0;
-BEGIN
-  SELECT role::text, assigned_store_id, is_active
-    INTO v_role, v_assigned, v_active
-    FROM public.profiles WHERE id = v_uid;
-  IF v_role IS NULL OR NOT COALESCE(v_active, false) OR v_role NOT IN ('owner', 'cashier') THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED';
-  END IF;
-  IF p_shipment_id IS NULL THEN
-    RAISE EXCEPTION 'INVALID_ARGUMENTS';
-  END IF;
-
-  SELECT * INTO s FROM public.store_shipments WHERE id = p_shipment_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'SHIPMENT_NOT_FOUND';
-  END IF;
-  IF s.status = 'deshecho' THEN
-    RAISE EXCEPTION 'ALREADY_UNDONE';
-  END IF;
-  IF s.status <> 'pendiente' AND v_role <> 'owner' THEN
-    RAISE EXCEPTION 'ONLY_OWNER_AFTER_RECEIVED';
-  END IF;
-  IF v_role <> 'owner' AND v_assigned IS DISTINCT FROM s.from_store_id THEN
-    RAISE EXCEPTION 'NOT_AUTHORIZED_STORE';
-  END IF;
-
-  PERFORM 1
-     FROM public.store_stock st
-    WHERE (st.product_id, st.store_id) IN (
-            SELECT si.target_product_id, s.to_store_id FROM public.store_shipment_items si WHERE si.shipment_id = s.id
-            UNION
-            SELECT si.product_id, s.from_store_id FROM public.store_shipment_items si WHERE si.shipment_id = s.id)
-    ORDER BY st.product_id, st.store_id
-      FOR UPDATE;
-
-  FOR it IN
-    SELECT si.*, tp.sku_barcode AS target_sku
-      FROM public.store_shipment_items si
-      JOIN public.products tp ON tp.id = si.target_product_id
-     WHERE si.shipment_id = s.id AND si.quantity > si.missing
-     ORDER BY si.sort
-  LOOP
-    v_back := it.quantity - it.missing;
-    SELECT COALESCE(stock, 0) INTO v_now
-      FROM public.store_stock WHERE product_id = it.target_product_id AND store_id = s.to_store_id;
-    -- El destino no puede quedar por debajo de donde estaba antes del envío.
-    IF v_now - v_back < LEAST(0, it.target_stock_after - it.quantity) THEN
-      RAISE EXCEPTION 'SOLD_IN_DESTINATION:%', it.target_sku;
-    END IF;
-
-    UPDATE public.store_stock SET stock = COALESCE(stock, 0) - v_back
-     WHERE product_id = it.target_product_id AND store_id = s.to_store_id;
-    UPDATE public.store_stock SET stock = COALESCE(stock, 0) + v_back
-     WHERE product_id = it.product_id AND store_id = s.from_store_id;
-    v_total := v_total + v_back;
-  END LOOP;
-
-  UPDATE public.store_shipments
-     SET status = 'deshecho', undone_by = v_uid, undone_at = now()
-   WHERE id = s.id;
-
-  PERFORM public._traslado_cleanup_variant(si.target_product_id)
-     FROM public.store_shipment_items si
-    WHERE si.shipment_id = s.id AND si.created_variant;
-
-  RETURN jsonb_build_object('shipment_id', s.id, 'status', 'deshecho', 'pieces', v_total);
-END;
-$$;
 
 -- ----------------------------------------------------------------------------
 -- 7. Enlazar al recibir: una pieza que llegó «con su padre de origen» pasa al
@@ -985,12 +785,8 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.send_shipment(uuid, uuid, text, jsonb, uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.receive_shipment(uuid, jsonb) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.undo_shipment(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.relink_shipment_item(uuid, uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.send_shipment(uuid, uuid, text, jsonb, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.receive_shipment(uuid, jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.undo_shipment(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.relink_shipment_item(uuid, uuid, uuid) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
@@ -998,7 +794,7 @@ NOTIFY pgrst, 'reload schema';
 -- ============================================================================
 -- VERIFICACIÓN. Tiene que dar:
 --   las 4 tablas con rls_activa = true y politicas = 1,
---   rpc: los 4 con versiones = 1, security_definer = true, ejecutable = true,
+--   rpc: los 2 con versiones = 1, security_definer = true, ejecutable = true,
 --   ayudantes_cerrados = true (la API no puede llamar a los _traslado_*),
 --   envios = 0 y enlaces = 0 (la primera vez),
 --   suma_stock_total = el mismo número que antes de correr el archivo.
@@ -1021,8 +817,6 @@ SELECT jsonb_pretty(jsonb_build_object(
                                    WHERE n.nspname = 'public' AND pr.proname = f.name),
              'ejecutable', has_function_privilege('authenticated', f.sig, 'EXECUTE')))
       FROM (VALUES ('send_shipment', 'public.send_shipment(uuid, uuid, text, jsonb, uuid)'),
-                   ('receive_shipment', 'public.receive_shipment(uuid, jsonb)'),
-                   ('undo_shipment', 'public.undo_shipment(uuid)'),
                    ('relink_shipment_item', 'public.relink_shipment_item(uuid, uuid, uuid)')) AS f(name, sig)
   ),
   'ayudantes_cerrados', NOT (

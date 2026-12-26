@@ -1,8 +1,9 @@
 // Traslados: envíos en lote de una tienda a la otra.
 //
-// Las reglas viven en el SQL (db/traslados_01.sql): a qué producto llega cada
-// pieza, todo o nada, negativos, quién puede. Este archivo es el lado de la
-// pantalla:
+// Las reglas viven en el SQL (db/traslados_01.sql y, desde el módulo 27,
+// db/traslados_02_propios.sql): a qué producto llega cada pieza, todo o nada,
+// negativos, quién puede, y que lo que la otra tienda no tenía pasa a ser suyo
+// al confirmar. Este archivo es el lado de la pantalla:
 //   * leer el catálogo de la tienda destino y los enlaces guardados,
 //   * PROPONER a qué producto padre llega cada modelo (✓ mismo nombre,
 //     ≈ parecido, ＋ no lo tiene) — la cajera lo ve antes de enviar,
@@ -25,7 +26,10 @@ export const TRASLADOS_MIGRATION_MISSING =
 
 export type ShipmentStatus = 'pendiente' | 'recibido' | 'incompleto' | 'deshecho';
 /** Cómo se decidió a qué producto llegó una pieza (store_shipment_items.match). */
-export type MatchKind = 'vuelve' | 'enlazado' | 'mismo' | 'parecido' | 'elegido' | 'origen';
+export type MatchKind =
+  | 'vuelve' | 'enlazado' | 'mismo' | 'parecido' | 'elegido' | 'origen'
+  /** Al confirmar (db/traslados_02_propios.sql): el producto cambió de tienda, o nació uno propio. */
+  | 'paso' | 'copia';
 
 const PAGE = 1000;
 
@@ -42,6 +46,7 @@ const ERRORS: Record<string, string> = {
   TARGET_INVALID: 'El producto elegido para {sku} ya no está en la otra tienda. Elige otro. No se envió nada.',
   PRODUCT_INACTIVE: '{sku} está eliminado del inventario: quítalo del envío. No se envió nada.',
   PRODUCT_NOT_FOUND: 'Una pieza ya no existe. Quítala y vuelve a intentar. No se envió nada.',
+  NOW_OWNED: '{sku} ya es producto de la otra tienda: este envío no se puede deshacer. Para devolverlo, envíalo de vuelta con un traslado nuevo.',
   SOLD_IN_DESTINATION: 'Ya se vendió {sku} en la otra tienda: no se puede devolver todo. Si hace falta, envíalo de vuelta con un traslado nuevo.',
   INVALID_QUANTITY: 'Una cantidad no es válida.',
   SAME_STORE: 'La tienda de origen y la de destino son la misma.',
@@ -86,6 +91,21 @@ export async function checkTrasladosAvailable(supabase: SupabaseClient): Promise
     return true;
   }
   if (isMissingTableError(error)) available = false;
+  return false;
+}
+
+// ¿Está aplicado db/traslados_02_propios.sql? Sin él, lo que la otra tienda no
+// tiene sigue llegando como «De Tienda de…» y la pantalla lo dice como antes.
+let propios: boolean | null = null;
+
+export async function checkPropiosAvailable(supabase: SupabaseClient): Promise<boolean> {
+  if (propios !== null) return propios;
+  const { data, error } = await supabase.rpc('traslado_hace_propio');
+  if (!error) {
+    propios = data === true;
+    return propios;
+  }
+  if (isMissingFunctionError(error)) propios = false;
   return false;
 }
 
@@ -153,6 +173,8 @@ export interface DestProduct {
   color: string | null;
   price: number;
   parent_group_id: string | null;
+  /** Unidades en esa tienda («quedan 0»). */
+  stock: number;
 }
 
 /**
@@ -180,13 +202,17 @@ export async function fetchStoreCatalog(
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from('products')
-      .select('id, sku_barcode, name, talla, color, price, parent_group_id')
+      .select('id, sku_barcode, name, talla, color, price, parent_group_id, store_stock(stock)')
       .eq('owner_store_id', storeId)
+      .eq('store_stock.store_id', storeId)
       .eq('is_active', true)
       .order('id')
       .range(from, from + PAGE - 1);
     if (error) return { groups, products, error: error.message };
-    products.push(...((data ?? []) as DestProduct[]).map((p) => ({ ...p, name: p.name.trim() })));
+    for (const raw of (data ?? []) as unknown as (Omit<DestProduct, 'stock'> & { store_stock?: { stock: number | null }[] })[]) {
+      const { store_stock, ...p } = raw;
+      products.push({ ...p, name: p.name.trim(), stock: Number(store_stock?.[0]?.stock) || 0 });
+    }
     if ((data ?? []).length < PAGE) break;
   }
   return { groups, products, error: null };
@@ -225,6 +251,20 @@ export function variantInGroup(
   );
 }
 
+/** Unidades que le quedan a un modelo, sumando sus variantes. */
+export const groupStock = (groupId: string, products: DestProduct[]): number =>
+  products.reduce((a, p) => (p.parent_group_id === groupId ? a + p.stock : a), 0);
+
+/** Los productos SUELTOS (sin modelo) de la tienda destino con ese mismo nombre. */
+export function looseByName(name: string, products: DestProduct[]): DestProduct[] {
+  const key = nameKey(name);
+  return products.filter((p) => !p.parent_group_id && nameKey(p.name) === key);
+}
+
+/** De una lista de productos, el de esa misma talla y color. */
+export const sameVariant = (products: DestProduct[], talla: string | null, color: string | null): DestProduct | undefined =>
+  products.find((p) => normText(p.talla) === normText(talla) && normText(p.color) === normText(color));
+
 export type SuggestKind = 'mismo' | 'parecido' | 'ninguno';
 
 /** El modelo de la tienda destino que se propone para un nombre: igual, parecido, o ninguno. */
@@ -251,6 +291,12 @@ export interface TwinMaps {
   products: Map<string, string>;
   /** modelo de origen → su gemelo en la tienda destino */
   groups: Map<string, string>;
+  /**
+   * Productos y modelos de origen cuyo enlace lo creó el sistema al partir un
+   * producto entre las dos tiendas (created_by NULL). Sirve para que la etiqueta
+   * funcione en la caja, pero nadie ha dicho todavía «sí, unir»: se pregunta.
+   */
+  auto: Set<string>;
 }
 
 export async function fetchTwins(
@@ -259,23 +305,29 @@ export async function fetchTwins(
   groupIds: string[],
   toStoreId: string,
 ): Promise<TwinMaps> {
-  const maps: TwinMaps = { products: new Map(), groups: new Map() };
+  const maps: TwinMaps = { products: new Map(), groups: new Map(), auto: new Set() };
   const CHUNK = 100;
   for (let i = 0; i < productIds.length; i += CHUNK) {
     const { data } = await supabase
       .from('product_twins')
-      .select('product_id, twin_id')
+      .select('product_id, twin_id, created_by')
       .eq('twin_store_id', toStoreId)
       .in('product_id', productIds.slice(i, i + CHUNK));
-    for (const r of data ?? []) maps.products.set(r.product_id as string, r.twin_id as string);
+    for (const r of data ?? []) {
+      maps.products.set(r.product_id as string, r.twin_id as string);
+      if (!r.created_by) maps.auto.add(r.product_id as string);
+    }
   }
   for (let i = 0; i < groupIds.length; i += CHUNK) {
     const { data } = await supabase
       .from('group_twins')
-      .select('group_id, twin_group_id')
+      .select('group_id, twin_group_id, created_by')
       .eq('twin_store_id', toStoreId)
       .in('group_id', groupIds.slice(i, i + CHUNK));
-    for (const r of data ?? []) maps.groups.set(r.group_id as string, r.twin_group_id as string);
+    for (const r of data ?? []) {
+      maps.groups.set(r.group_id as string, r.twin_group_id as string);
+      if (!r.created_by) maps.auto.add(r.group_id as string);
+    }
   }
   return maps;
 }
@@ -585,6 +637,29 @@ export async function fetchPendingToReceive(supabase: SupabaseClient, storeId: s
   return error ? 0 : (count ?? 0);
 }
 
+/**
+ * De la otra tienda, lo que está aquí porque su envío todavía no se confirma: al
+ * tocar «Todo llegó» pasa a ser de esta tienda. Vacío si algo falla.
+ */
+export async function fetchForeignToConfirm(supabase: SupabaseClient, storeId: string): Promise<Set<string>> {
+  const ids = new Set<string>();
+  if (!(await checkPropiosAvailable(supabase))) return ids;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('store_shipment_items')
+      .select('product_id, store_shipments!inner(to_store_id, status)')
+      .eq('match', 'origen')
+      .eq('store_shipments.to_store_id', storeId)
+      .eq('store_shipments.status', 'pendiente')
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) break;
+    for (const r of data ?? []) ids.add(r.product_id as string);
+    if ((data ?? []).length < PAGE) break;
+  }
+  return ids;
+}
+
 /** Evento de ventana: cambió algo en Traslados (el menú recalcula su número). */
 export const TRASLADOS_CHANGED_EVENT = 'traslados-changed';
 export const notifyTrasladosChanged = () => {
@@ -614,7 +689,10 @@ export interface Draft {
 /** Lo que la cajera decidió para un modelo. */
 export type ModelChoice =
   | { kind: 'group'; groupId: string; match: 'mismo' | 'parecido' | 'elegido' }
-  | { kind: 'product'; productId: string }
+  | { kind: 'product'; productId: string; match?: 'mismo' }
+  /** El modelo se une a los productos sueltos de la otra tienda con su mismo nombre. */
+  | { kind: 'sueltos' }
+  /** «No, aparte»: no se une a nada. */
   | { kind: 'origen' };
 
 const draftKey = (userId: string, fromStoreId: string) => `traslados-borrador:${userId}:${fromStoreId}`;

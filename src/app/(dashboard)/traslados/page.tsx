@@ -9,7 +9,7 @@
 // tienda activa del menú.
 //
 // Las reglas (a qué producto llega cada pieza, todo o nada, quién deshace)
-// viven en db/traslados_01.sql; ver también src/lib/traslados.ts.
+// viven en db/traslados_01.sql y db/traslados_02_propios.sql; ver también src/lib/traslados.ts.
 
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -19,6 +19,7 @@ import EnviarTraslado from '@/components/traslados/EnviarTraslado';
 import EnvioModal from '@/components/traslados/EnvioModal';
 import { fetchStores, otherStore, type StoreLite } from '@/lib/transfers';
 import {
+  checkPropiosAvailable,
   checkTrasladosAvailable,
   fetchShipments,
   loadDraft,
@@ -44,6 +45,7 @@ export default function TrasladosPage() {
   const [me, setMe] = useState<{ id: string; role: string } | null>(null);
   const [stores, setStores] = useState<StoreLite[]>([]);
   const [installed, setInstalled] = useState<boolean | null>(null);
+  const [propios, setPropios] = useState(false);
   const [view, setView] = useState<'inicio' | 'enviar'>('inicio');
   const [limit, setLimit] = useState(30);
   const [tick, setTick] = useState(0);
@@ -62,10 +64,12 @@ export default function TrasladosPage() {
         fetchStores(supabase),
         checkTrasladosAvailable(supabase),
       ]);
+      const own = ok && (await checkPropiosAvailable(supabase));
       if (cancelled) return;
       if (user && prof.data) setMe({ id: user.id, role: String((prof.data as { role: string }).role) });
       setStores(sts.filter((s) => s.is_active !== false));
       setInstalled(ok);
+      setPropios(own);
     })();
     return () => {
       cancelled = true;
@@ -106,8 +110,11 @@ export default function TrasladosPage() {
 
   const reload = () => setTick((t) => t + 1);
 
+  // Confirmado y con algo que ya cambió de tienda: no se deshace, se envía de vuelta.
+  const nowOwned = (s: Shipment) =>
+    s.status !== 'pendiente' && s.items.some((it) => it.quantity > it.missing && (it.match === 'paso' || it.match === 'copia'));
   const canUndo = (s: Shipment) =>
-    s.status !== 'deshecho' && (isOwner || (s.status === 'pendiente' && s.from_store_id === storeId));
+    s.status !== 'deshecho' && !nowOwned(s) && (isOwner || (s.status === 'pendiente' && s.from_store_id === storeId));
   const canReceive = (s: Shipment) => s.status === 'pendiente' && (isOwner || s.to_store_id === storeId);
 
   const doUndo = async () => {
@@ -299,6 +306,7 @@ export default function TrasladosPage() {
         shipment={opened}
         storeName={storeName}
         canReceive={!!opened && canReceive(opened)}
+        propios={propios}
         onClose={() => setOpenId(null)}
         onChanged={reload}
       />

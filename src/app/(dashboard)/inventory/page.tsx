@@ -28,6 +28,7 @@ import {
   type TransferHistoryRow,
   type TransferProduct,
 } from '@/lib/transfers';
+import { fetchForeignToConfirm } from '@/lib/traslados';
 import { raiseProductPrice } from '@/lib/novedades';
 import { fetchModelPriceEnabled, newPriceFor, setModelPrice, sortVariants, type ModelPriceMode } from '@/lib/modelPrice';
 import { normalizeSearch } from '@/lib/search';
@@ -410,6 +411,9 @@ export default function InventoryPage() {
   //   llegó, se vendió aquí y quedó en 0: se ve en la tabla con su tienda
   //   dueña, pero no entra en `products`.
   const [foreignProducts, setForeignProducts] = useState<Product[]>([]);
+  //   foreignToConfirm -> de eso, lo de un envío sin confirmar: al tocar «Todo
+  //   llegó» en Traslados pasa a ser de esta tienda y gana su lápiz.
+  const [foreignToConfirm, setForeignToConfirm] = useState<Set<string>>(new Set());
   //   foreignGroups -> el modelo (de la otra tienda) de lo ajeno que tiene
   //   modelo: lo enviado «con su padre» se ve dentro de él, no suelto.
   const [foreignGroups, setForeignGroups] = useState<Record<string, { name: string; category: string }>>({});
@@ -709,13 +713,15 @@ export default function InventoryPage() {
   async function fetchTransfersInfo(storeId: string) {
     const ok = await checkTransfersAvailable(supabase);
     setTransfersOn(ok);
-    const [away, withStock, soldOut] = ok
+    const [away, withStock, soldOut, toConfirm] = ok
       ? await Promise.all([
           fetchAwayStock(supabase, storeId),
           fetchForeignHere(supabase, storeId),
           fetchForeignSoldOutHere(supabase, storeId),
+          fetchForeignToConfirm(supabase, storeId),
         ])
-      : [{}, [], []];
+      : [{}, [], [], new Set<string>()];
+    setForeignToConfirm(toConfirm);
     // Las dos listas no se pisan (stock > 0 / stock <= 0); por si acaso, sin repetir.
     const seen = new Set(withStock.map(f => f.id));
     const foreign = [...withStock, ...soldOut.filter(f => !seen.has(f.id))];
@@ -2385,7 +2391,14 @@ const handleExportCSV = async () => {
   // Se ve y se devuelve; el precio y los datos se cambian desde su tienda.
   const ownerNameOf = (product: Product) =>
     stores.find(st => st.id === product.owner_store_id)?.name ?? 'la otra tienda';
-  const foreignChip = (product: Product) => (
+  const foreignChip = (product: Product) => foreignToConfirm.has(product.id) ? (
+    <span
+      title={`Llegó de ${ownerNameOf(product)}. Al tocar «Todo llegó» en Traslados queda como producto de esta tienda, con su lápiz.`}
+      className="shrink-0 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded-full whitespace-nowrap"
+    >
+      Falta confirmar en Traslados
+    </span>
+  ) : (
     <span
       title={isOut(product.stock)
         ? `Es de ${ownerNameOf(product)}. Llegó y se vendió aquí; queda en 0 como constancia. Para tener más, se pide a ${ownerNameOf(product)}.`

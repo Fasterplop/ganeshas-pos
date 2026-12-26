@@ -5,17 +5,18 @@
 // La cajera pistolea sin parar; cada pieza se agrupa en su modelo y la columna
 // «En <tienda> llega a…» dice a qué producto padre llega:
 //   ↩ vuelve      la pieza es de la otra tienda: vuelve a su producto
-//   ✓ mismo       la otra tienda tiene un modelo con el mismo nombre
-//   🔗 enlazado   ya se eligió una vez (enlace guardado)
-//   ≈ parecido    nombre parecido: un toque para confirmar (Sí / Otro)
-//   ＋ no lo tiene llega con su padre de origen, no suelta (o «Enlazar»)
+//   ya existe     la otra tienda tiene uno con el mismo nombre, o la copia que
+//                 nació de un envío anterior: «¿Unirlo?» Sí / No, aparte
+//   🔗 enlazado   ya se dijo que sí una vez (enlace guardado)
+//   ≈ parecido    nombre parecido: la misma pregunta
+//   ＋ no lo tiene al confirmar queda como producto de esa tienda (o «Enlazar»)
 // Dentro de un modelo de la otra tienda, cada pieza se suma a su variante
 // (misma talla y color) o crea una variante nueva.
 //
 // Todo lo que se muestra es una PROPUESTA: el RPC send_shipment vuelve a
 // decidir con las mismas reglas y valida que lo elegido sea de la otra tienda
 // (db/traslados_01.sql). Por eso lo que se manda es solo la decisión: el
-// modelo o el producto elegido, o «que llegue con su padre».
+// modelo o el producto elegido, o «aparte» (origin).
 //
 // El envío en curso se guarda en este navegador a cada cambio («Seguir
 // después»): si se cierra la pestaña o se va a otra pantalla, al volver sigue
@@ -30,15 +31,17 @@ import ElegirModelo, { type ModeloPick } from '@/components/traslados/ElegirMode
 import { formatVariant } from '@/lib/productVariant';
 import { localStockOf } from '@/lib/transfers';
 import {
+  checkPropiosAvailable,
   clearDraft,
   fetchStoreCatalog,
   fetchTwins,
   groupPrice,
+  groupStock,
   loadDraft,
-  nameKey,
-  normText,
+  looseByName,
   notifyTrasladosChanged,
   resolveScan,
+  sameVariant,
   saveDraft,
   sendShipment,
   sizesOf,
@@ -71,7 +74,9 @@ interface Line {
 type Plan =
   | { kind: 'vuelve' }
   | { kind: 'grupo'; group: DestGroup; how: 'mismo' | 'parecido' | 'elegido' | 'enlazado'; confirmed: boolean; fromChoice: boolean }
-  | { kind: 'producto'; product: DestProduct; how: 'mismo' | 'elegido' | 'enlazado' }
+  | { kind: 'producto'; product: DestProduct; how: 'mismo' | 'elegido' | 'enlazado'; confirmed: boolean; fromChoice: boolean }
+  /** El modelo, a los productos sueltos de allá con su mismo nombre (cada talla con la suya). */
+  | { kind: 'sueltos'; products: DestProduct[]; confirmed: boolean }
   | { kind: 'origen'; chosen: boolean };
 
 type LineTarget =
@@ -89,6 +94,9 @@ interface Model {
   pieces: number;
   plan: Plan | null; // null mientras carga el catálogo
 }
+
+/** Falta decir si se une con lo que ya hay en la otra tienda. */
+const unanswered = (plan: Plan | null) => !!plan && 'confirmed' in plan && !plan.confirmed;
 
 const lineKey = (productId: string, size: string | null) => (size ? `${productId}|${size}` : productId);
 const modelKeyOf = (p: ScanProduct) => p.parent_group_id ?? `p:${p.id}`;
@@ -116,7 +124,9 @@ export default function EnviarTraslado({
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [groupNames, setGroupNames] = useState<Record<string, string>>({});
-  const [twins, setTwins] = useState<TwinMaps>({ products: new Map(), groups: new Map() });
+  const [twins, setTwins] = useState<TwinMaps>({ products: new Map(), groups: new Map(), auto: new Set() });
+  // ¿Lo que la otra tienda no tiene queda como suyo? (db/traslados_02_propios.sql)
+  const [propios, setPropios] = useState(false);
   const [choices, setChoices] = useState<Record<string, ModelChoice>>({});
   const [variantChoices, setVariantChoices] = useState<Record<string, string>>({});
   const [note, setNote] = useState('');
@@ -160,6 +170,7 @@ export default function EnviarTraslado({
       setTwins((prev) => ({
         products: new Map([...prev.products, ...twinMaps.products]),
         groups: new Map([...prev.groups, ...twinMaps.groups]),
+        auto: new Set([...prev.auto, ...twinMaps.auto]),
       }));
       const names: Record<string, string> = {};
       for (const g of (groupsRes.data ?? []) as { id: string; name: string }[]) names[g.id] = g.name;
@@ -171,6 +182,9 @@ export default function EnviarTraslado({
   // --- Al abrir: catálogo de la otra tienda y el borrador, si hay ------------
   useEffect(() => {
     let cancelled = false;
+    checkPropiosAvailable(supabase).then((ok) => {
+      if (!cancelled) setPropios(ok);
+    });
     fetchStoreCatalog(supabase, toStore.id).then((res) => {
       if (cancelled) return;
       if (res.error) setCatalogError(res.error);
@@ -316,40 +330,55 @@ export default function EnviarTraslado({
         continue;
       }
       if (choice?.kind === 'product' && productById.has(choice.productId)) {
-        m.plan = { kind: 'producto', product: productById.get(choice.productId)!, how: 'elegido' };
+        m.plan = { kind: 'producto', product: productById.get(choice.productId)!, how: choice.match ?? 'elegido', confirmed: true, fromChoice: true };
         continue;
+      }
+      if (choice?.kind === 'sueltos') {
+        const loose = looseByName(m.name, catalog.products);
+        if (loose.length > 0) {
+          m.plan = { kind: 'sueltos', products: loose, confirmed: true };
+          continue;
+        }
       }
       if (choice?.kind === 'origen') {
         m.plan = { kind: 'origen', chosen: true };
         continue;
       }
-      // Enlace guardado: del modelo, o del producto suelto.
+      // Enlace guardado: del modelo, o del producto suelto. Si lo creó el sistema
+      // al partir el producto (auto), nadie ha dicho que sí: se pregunta.
       const gLink = m.groupId ? twins.groups.get(m.groupId) : undefined;
       if (gLink && groupById.has(gLink)) {
-        m.plan = { kind: 'grupo', group: groupById.get(gLink)!, how: 'enlazado', confirmed: true, fromChoice: false };
+        m.plan = { kind: 'grupo', group: groupById.get(gLink)!, how: 'enlazado', confirmed: !twins.auto.has(m.groupId!), fromChoice: false };
         continue;
       }
       const pLink = !m.groupId ? twins.products.get(m.lines[0].product.id) : undefined;
       if (pLink && productById.has(pLink)) {
-        m.plan = { kind: 'producto', product: productById.get(pLink)!, how: 'enlazado' };
+        m.plan = { kind: 'producto', product: productById.get(pLink)!, how: 'enlazado', confirmed: !twins.auto.has(m.lines[0].product.id), fromChoice: false };
         continue;
       }
-      // Propuesta por el nombre.
+      // Por el nombre: el mismo (un modelo, o uno suelto aunque aquí tenga
+      // padre) y, si no, uno parecido. Siempre pregunta: une quien envía.
       const sug = suggestGroup(m.name, catalog.groups);
-      if (sug.group) {
-        m.plan = { kind: 'grupo', group: sug.group, how: sug.kind === 'mismo' ? 'mismo' : 'parecido', confirmed: sug.kind === 'mismo', fromChoice: false };
+      if (sug.group && sug.kind === 'mismo') {
+        m.plan = { kind: 'grupo', group: sug.group, how: 'mismo', confirmed: false, fromChoice: false };
         continue;
       }
-      if (!m.groupId) {
-        // Suelto: otro suelto con el mismo nombre, talla y color.
-        const p0 = m.lines[0].product;
-        const same = catalog.products.find(
-          (d) => !d.parent_group_id && nameKey(d.name) === nameKey(p0.name) && normText(d.talla) === normText(p0.talla) && normText(d.color) === normText(p0.color),
-        );
-        if (same) {
-          m.plan = { kind: 'producto', product: same, how: 'mismo' };
+      const loose = looseByName(m.name, catalog.products);
+      if (m.groupId) {
+        if (m.lines.some((l) => sameVariant(loose, l.size ?? l.product.talla, l.product.color))) {
+          m.plan = { kind: 'sueltos', products: loose, confirmed: false };
           continue;
         }
+      } else {
+        const same = sameVariant(loose, m.lines[0].product.talla, m.lines[0].product.color);
+        if (same) {
+          m.plan = { kind: 'producto', product: same, how: 'mismo', confirmed: false, fromChoice: false };
+          continue;
+        }
+      }
+      if (sug.group) {
+        m.plan = { kind: 'grupo', group: sug.group, how: 'parecido', confirmed: false, fromChoice: false };
+        continue;
       }
       m.plan = { kind: 'origen', chosen: false };
     }
@@ -362,6 +391,10 @@ export default function EnviarTraslado({
       if (line.product.owner_store_id === toStore.id || plan.kind === 'vuelve') return { kind: 'vuelve' };
       if (plan.kind === 'origen') return { kind: 'origen' };
       if (plan.kind === 'producto') return { kind: 'producto', product: plan.product };
+      if (plan.kind === 'sueltos') {
+        const same = sameVariant(plan.products, line.size ?? line.product.talla, line.product.color);
+        return same ? { kind: 'producto', product: same } : { kind: 'origen' };
+      }
       const override = variantChoices[line.key];
       const chosen = override ? catalog.products.find((p) => p.id === override) : undefined;
       if (chosen) return { kind: 'existe', product: chosen, how: 'elegido' };
@@ -382,6 +415,10 @@ export default function EnviarTraslado({
     const base: SendLine = { product_id: line.product.id, qty: line.qty, size: line.size };
     if (line.product.owner_store_id === toStore.id || plan.kind === 'vuelve') return base;
     if (plan.kind === 'origen') return { ...base, origin: true };
+    if (plan.kind === 'sueltos') {
+      const same = sameVariant(plan.products, line.size ?? line.product.talla, line.product.color);
+      return same ? { ...base, target_product_id: same.id, match: 'mismo' } : { ...base, origin: true };
+    }
     if (plan.kind === 'producto') {
       if (plan.how === 'enlazado' && !line.size) return base;
       return { ...base, target_product_id: plan.product.id, match: plan.how === 'mismo' ? 'mismo' : 'elegido' };
@@ -405,7 +442,7 @@ export default function EnviarTraslado({
   const blockers: string[] = [];
   if (!catalog) blockers.push(`Cargando los productos de ${toStore.name}…`);
   for (const m of models) {
-    if (m.plan?.kind === 'grupo' && !m.plan.confirmed) blockers.push(`Confirma a qué producto llega «${m.name}» (≈).`);
+    if (unanswered(m.plan)) blockers.push(`Falta decir si «${m.name}» se une al que ya hay en ${toShort}.`);
   }
   if (lines.some((l) => lineIssue(l)?.level === 'error')) blockers.push('Hay piezas sin unidades en esta tienda (en rojo).');
   if (lines.length > 0 && !note.trim()) blockers.push('Escribe el motivo del envío.');
@@ -427,6 +464,16 @@ export default function EnviarTraslado({
       return next;
     });
   };
+
+  /** «Sí, unir»: con lo que se propuso. Queda guardado y la próxima vez sale ya unido. */
+  const joinChoice = (plan: Plan | null): ModelChoice | null => {
+    if (plan?.kind === 'grupo') return { kind: 'group', groupId: plan.group.id, match: plan.how === 'parecido' ? 'parecido' : 'mismo' };
+    if (plan?.kind === 'producto') return { kind: 'product', productId: plan.product.id, match: 'mismo' };
+    if (plan?.kind === 'sueltos') return { kind: 'sueltos' };
+    return null;
+  };
+  // «Unir todos» no toca los parecidos (≈): esos se miran uno por uno.
+  const joinable = models.filter((m) => unanswered(m.plan) && !(m.plan?.kind === 'grupo' && m.plan.how === 'parecido'));
 
   const onPickModel = (pick: ModeloPick) => {
     if (!picker) return;
@@ -475,7 +522,9 @@ export default function EnviarTraslado({
         <ul className="text-left text-sm space-y-2 bg-slate-50 rounded-xl p-4">
           <li className="text-emerald-700">✓ Ya salieron del inventario de {fromShort}.</li>
           <li className="text-emerald-700">✓ Ya están en {toShort}, cada una en su producto.</li>
-          <li className="text-amber-700">⏳ {toShort} confirma que llegaron.</li>
+          <li className="text-amber-700">
+            ⏳ {toShort} confirma que llegaron{propios && models.some((m) => m.plan?.kind === 'origen') ? `. Al confirmar, lo nuevo queda como producto de ${toShort}` : ''}.
+          </li>
         </ul>
         <button
           onClick={() => onExit(true)}
@@ -556,6 +605,21 @@ export default function EnviarTraslado({
         </ul>
       )}
 
+      {/* Varios que ya existen allá: se unen de una vez */}
+      {joinable.length > 1 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+          <p className="flex-1 text-sm text-amber-900">
+            <span className="font-bold">{joinable.length} productos ya existen en {toShort}.</span> Puedes unirlos todos o decidir uno por uno.
+          </p>
+          <button
+            onClick={() => joinable.forEach((m) => choose(m, joinChoice(m.plan)))}
+            className="text-sm font-bold px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+          >
+            Unir todos
+          </button>
+        </div>
+      )}
+
       {/* Piezas, por modelo */}
       {lines.length === 0 ? (
         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
@@ -597,10 +661,12 @@ export default function EnviarTraslado({
                       model={m}
                       toShort={toShort}
                       fromShort={fromShort}
+                      propios={propios}
+                      products={catalog?.products ?? []}
                       onPick={() => setPicker(m)}
-                      onConfirm={() => {
-                        if (m.plan?.kind === 'grupo') choose(m, { kind: 'group', groupId: m.plan.group.id, match: 'parecido' });
-                      }}
+                      onJoin={() => choose(m, joinChoice(m.plan))}
+                      onApart={() => choose(m, { kind: 'origen' })}
+                      onReset={() => choose(m, null)}
                     />
                   </div>
 
@@ -641,6 +707,9 @@ export default function EnviarTraslado({
                                 toShort={toShort}
                                 fromShort={fromShort}
                                 loose={!m.groupId}
+                                propios={propios}
+                                left={l.stock === null ? null : l.stock - m.lines.reduce((a, x) => (x.product.id === l.product.id ? a + x.qty : a), 0)}
+                                needsLabel={m.plan?.kind === 'origen' && m.plan.chosen && twins.products.has(l.product.id)}
                                 onChooseVariant={m.plan?.kind === 'grupo' ? () => setVariantPicker({ line: l, group: (m.plan as Extract<Plan, { kind: 'grupo' }>).group }) : undefined}
                               />
                               {priceDiffers && destPrice !== null && (
@@ -765,6 +834,7 @@ export default function EnviarTraslado({
           groups={catalog.groups}
           products={catalog.products}
           allowProducts={!!picker && !picker.groupId}
+          propios={propios}
           onPick={onPickModel}
         />
       )}
@@ -824,7 +894,7 @@ export default function EnviarTraslado({
             {models.map((m) => (
               <li key={m.key} className="px-3 py-2 flex items-center justify-between gap-3">
                 <span className="text-slate-800">
-                  {m.name} <span className="text-slate-400">→</span> <span className="font-semibold">{planSummary(m.plan, !m.groupId, fromShort)}</span>
+                  {m.name} <span className="text-slate-400">→</span> <span className="font-semibold">{planSummary(m.plan, !m.groupId, fromShort, toShort, propios)}</span>
                 </span>
                 <span className="font-bold text-slate-700">{m.pieces}</span>
               </li>
@@ -856,75 +926,97 @@ export default function EnviarTraslado({
   );
 }
 
-/** «su Cartera Polo» / «con su padre» para la confirmación. */
-function planSummary(plan: Plan | null, loose: boolean, fromShort: string): string {
+/** «se une a su Cartera Polo» / «queda como producto de Ropa» para la confirmación. */
+function planSummary(plan: Plan | null, loose: boolean, fromShort: string, toShort: string, propios: boolean): string {
   if (!plan) return '…';
   switch (plan.kind) {
     case 'vuelve':
       return 'vuelve a su producto';
     case 'grupo':
-      return `su ${plan.group.name}`;
+      return `se une a su ${plan.group.name}`;
     case 'producto':
-      return `su ${plan.product.name}`;
+      return `se une a su ${plan.product.name}`;
+    case 'sueltos':
+      return `se une a su ${plan.products[0].name}`;
     case 'origen':
+      if (propios) return `queda como producto de ${toShort}`;
       return loose ? `como producto de ${fromShort}` : 'con su padre';
   }
 }
 
-/** La columna «llega a…» del modelo: ✓, 🔗, ≈ con Sí/Otro, ＋ con Enlazar. */
+/** La columna «llega a…» del modelo: la pregunta «¿Unirlo?», ✓, 🔗, ＋ con Enlazar. */
 function ModelBadge({
   model,
   toShort,
   fromShort,
+  propios,
+  products,
   onPick,
-  onConfirm,
+  onJoin,
+  onApart,
+  onReset,
 }: {
   model: Model;
   toShort: string;
   fromShort: string;
+  propios: boolean;
+  /** Los productos de la otra tienda (para decir cuántos quedan y a cuánto). */
+  products: DestProduct[];
   onPick: () => void;
-  onConfirm: () => void;
+  onJoin: () => void;
+  onApart: () => void;
+  onReset: () => void;
 }) {
   const plan = model.plan;
   if (!plan) return <span className="text-sm text-slate-400">…</span>;
   const btn = 'text-xs font-bold px-2.5 py-1 rounded-md cursor-pointer';
+  if (plan.kind === 'grupo' || plan.kind === 'producto' || plan.kind === 'sueltos') {
+    const name = plan.kind === 'grupo' ? plan.group.name : plan.kind === 'producto' ? plan.product.name : plan.products[0].name;
+    const stock =
+      plan.kind === 'grupo'
+        ? groupStock(plan.group.id, products)
+        : (plan.kind === 'producto' ? [plan.product] : plan.products).reduce((a, p) => a + p.stock, 0);
+    const price = plan.kind === 'grupo' ? groupPrice(plan.group, products) : Number(plan.kind === 'producto' ? plan.product.price : plan.products[0].price);
+    const left = stock === 1 ? 'queda 1' : `quedan ${stock}`;
+    if (unanswered(plan)) {
+      const similar = plan.kind === 'grupo' && plan.how === 'parecido';
+      return (
+        <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 space-y-2 text-sm">
+          <p className="text-amber-900">
+            {similar ? `≈ ${toShort} tiene uno parecido:` : `Ya existe en ${toShort}:`} <span className="font-bold">«{name}»</span>
+            <span className="whitespace-nowrap"> · {left} · {money(price)}</span>. <span className="font-bold">¿Unirlo?</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onJoin} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}>Sí, unir</button>
+            <button onClick={onApart} className={`${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>No, dejarlo aparte</button>
+            <button onClick={onPick} className="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">Es otro</button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <span className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5">
+          {plan.kind !== 'sueltos' && plan.how === 'enlazado' ? '🔗' : '✓'} se une a su «{name}» · {left}
+        </span>
+        <button onClick={onPick} className="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">Cambiar</button>
+      </span>
+    );
+  }
   switch (plan.kind) {
     case 'vuelve':
       return <span className="text-sm font-semibold text-emerald-700">↩ vuelve a su producto en {toShort}</span>;
-    case 'grupo':
-      if (!plan.confirmed) {
-        return (
-          <span className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">≈ ¿su «{plan.group.name}»?</span>
-            <button onClick={onConfirm} className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}>Sí</button>
-            <button onClick={onPick} className={`${btn} border border-slate-300 text-slate-700 hover:bg-slate-50`}>Otro</button>
-          </span>
-        );
-      }
-      return (
-        <span className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5">
-            {plan.how === 'enlazado' ? '🔗' : '✓'} su «{plan.group.name}»
-          </span>
-          <button onClick={onPick} className="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">Cambiar</button>
-        </span>
-      );
-    case 'producto':
-      return (
-        <span className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2 py-0.5">
-            {plan.how === 'enlazado' ? '🔗' : '✓'} su «{plan.product.name}»
-          </span>
-          <button onClick={onPick} className="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">Cambiar</button>
-        </span>
-      );
     case 'origen':
       return (
         <span className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-md px-2 py-0.5">
-            ＋ {plan.chosen ? (model.groupId ? 'con su padre de origen' : `como producto de ${fromShort}`) : `${toShort} no lo tiene`}
+            ＋ {plan.chosen && propios ? 'aparte, no se une' : plan.chosen ? (model.groupId ? 'con su padre de origen' : `como producto de ${fromShort}`) : `${toShort} no lo tiene`}
           </span>
-          <button onClick={onPick} className={`${btn} border border-indigo-300 text-indigo-700 hover:bg-indigo-50`}>Enlazar</button>
+          {plan.chosen ? (
+            <button onClick={onReset} className="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">Cambiar</button>
+          ) : (
+            <button onClick={onPick} className={`${btn} border border-indigo-300 text-indigo-700 hover:bg-indigo-50`}>Enlazar</button>
+          )}
         </span>
       );
   }
@@ -937,6 +1029,9 @@ function LineTargetText({
   toShort,
   fromShort,
   loose,
+  propios,
+  left,
+  needsLabel,
   onChooseVariant,
 }: {
   target: LineTarget | null;
@@ -945,6 +1040,11 @@ function LineTargetText({
   fromShort: string;
   /** Producto sin modelo: llega como hoy, suelto (no hay padre que lo acompañe). */
   loose: boolean;
+  propios: boolean;
+  /** Cuántas quedarían en la tienda que envía (null = no se pudo leer). */
+  left: number | null;
+  /** «Aparte» y su etiqueta ya vende otro producto allá: hay que imprimir la nueva. */
+  needsLabel: boolean;
   onChooseVariant?: () => void;
 }) {
   if (!target || !plan) return <span className="text-slate-400">…</span>;
@@ -974,6 +1074,19 @@ function LineTargetText({
     case 'producto':
       return <span className="text-slate-700">se suma a su <span className="font-semibold">{target.product.name}</span></span>;
     case 'origen':
+      if (propios) {
+        return (
+          <span className="block">
+            <span className="font-semibold text-emerald-700">queda como producto de {toShort}</span>
+            <span className="block text-xs text-slate-500">
+              {left === 0 ? `Se va completo: ya no sale en ${fromShort}` : `Con código nuevo${left !== null && left > 0 ? ` · en ${fromShort} ${left === 1 ? 'queda 1' : `quedan ${left}`}` : ''}`}
+            </span>
+            {needsLabel && left !== 0 && (
+              <span className="block text-xs font-semibold text-amber-700">Imprime su etiqueta nueva: la pegada vende el otro</span>
+            )}
+          </span>
+        );
+      }
       return loose ? (
         <span className="text-indigo-700">llega a {toShort} como producto de {fromShort}, como hoy</span>
       ) : (

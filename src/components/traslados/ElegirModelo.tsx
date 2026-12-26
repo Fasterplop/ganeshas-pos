@@ -26,6 +26,7 @@ export default function ElegirModelo({
   groups,
   products,
   allowProducts,
+  propios,
   onPick,
 }: {
   isOpen: boolean;
@@ -38,6 +39,8 @@ export default function ElegirModelo({
   products: DestProduct[];
   /** Un producto suelto también puede llegar a otro producto suelto. */
   allowProducts: boolean;
+  /** Lo que no se une queda como producto de la tienda que recibe (db/traslados_02_propios.sql). */
+  propios: boolean;
   onPick: (pick: ModeloPick) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -134,7 +137,8 @@ export default function ElegirModelo({
           onClick={() => pick({ kind: 'origen' })}
           className="w-full text-left px-3 py-2.5 rounded-lg border border-dashed border-slate-300 text-sm text-slate-600 hover:bg-slate-50 cursor-pointer"
         >
-          <span className="font-semibold">Ninguno:</span> que llegue con su padre de origen
+          <span className="font-semibold">Ninguno:</span>{' '}
+          {propios ? `que quede aparte, como producto de ${storeName}` : 'que llegue con su padre de origen'}
         </button>
       </div>
     </Modal>

@@ -43,6 +43,7 @@ export default function EnvioModal({
   shipment,
   storeName,
   canReceive,
+  propios,
   onClose,
   onChanged,
 }: {
@@ -51,6 +52,8 @@ export default function EnvioModal({
   storeName: (id: string) => string;
   /** La tienda activa es la que recibe (o es el dueño) y el envío está pendiente. */
   canReceive: boolean;
+  /** Al confirmar, lo que esta tienda no tenía queda como suyo (db/traslados_02_propios.sql). */
+  propios: boolean;
   onClose: () => void;
   /** Algo cambió (recibido, enlazado): hay que volver a leer. */
   onChanged: () => void;
@@ -168,7 +171,7 @@ export default function EnvioModal({
                         <span className="text-xs text-slate-500">de {it.quantity}</span>
                       </span>
                     ) : (
-                      <QuedoEn it={it} fromShort={short(from)} onLink={pending && canReceive && it.match === 'origen' ? () => void openLink(it) : undefined} />
+                      <QuedoEn it={it} fromShort={short(from)} toShort={short(to)} willOwn={propios && pending} onLink={pending && canReceive && it.match === 'origen' ? () => void openLink(it) : undefined} />
                     )}
                   </li>
                 );
@@ -237,6 +240,7 @@ export default function EnvioModal({
           groups={catalog.groups}
           products={catalog.products}
           allowProducts={!!linking && !linking.product?.parent_group_id}
+          propios={propios}
           onPick={(p) => void onPick(p)}
         />
       )}
@@ -244,19 +248,40 @@ export default function EnvioModal({
   );
 }
 
-function QuedoEn({ it, fromShort, onLink }: { it: ShipmentItem; fromShort: string; onLink?: () => void }) {
+function QuedoEn({
+  it,
+  fromShort,
+  toShort,
+  willOwn,
+  onLink,
+}: {
+  it: ShipmentItem;
+  fromShort: string;
+  toShort: string;
+  /** Pendiente: al confirmar pasa a ser de la tienda que recibe. */
+  willOwn: boolean;
+  onLink?: () => void;
+}) {
   if (it.match === 'vuelve') return <span className="text-emerald-700">↩ volvió a su producto</span>;
   if (it.match === 'origen') {
     return (
       <span className="flex flex-wrap items-center gap-2">
         <span className="text-indigo-700">
-          ＋ «{it.product?.name?.trim()}» de {fromShort}
+          {willOwn ? `＋ al confirmar queda como producto de ${toShort}` : `＋ «${it.product?.name?.trim()}» de ${fromShort}`}
         </span>
         {onLink && (
           <button onClick={onLink} className="text-xs font-bold px-2.5 py-1 rounded-md border border-indigo-300 text-indigo-700 hover:bg-indigo-50 cursor-pointer">
             Enlazar
           </button>
         )}
+      </span>
+    );
+  }
+  if (it.match === 'paso' || it.match === 'copia') {
+    return (
+      <span className="text-emerald-700">
+        ✓ {it.match === 'paso' ? 'ahora es' : 'quedó como'} producto de {toShort}
+        {it.match === 'copia' && <span className="block text-xs font-mono text-slate-500">{it.target?.sku_barcode}</span>}
       </span>
     );
   }
