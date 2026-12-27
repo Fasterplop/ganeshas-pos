@@ -9,11 +9,13 @@ propuestas ni identificadores de servicios.
 ## Estado (2026-12-26)
 
 - **Módulo 27 (lo que pasas a la otra tienda ya es de esa tienda), aprobado por el dueño:**
-  programado y probado en local el 2026-12-26. **Sin aplicar ni desplegar** («Pendiente del
-  módulo 27»).
+  SQL aplicado y desplegado el 2026-12-26, con las tiendas cerradas. Faltan las pruebas en la
+  tienda («Pendiente del módulo 27»).
 - **Revisión del costo del inventario:** el dueño vio un salto y quiere saber si es un error.
-  Comparados los respaldos del 5, 10 y 22 de diciembre, no aparece ningún salto entre ellos. Falta
-  el dato de hoy: `db/inventario_00_diagnostico.sql` (solo lee). Las cifras no van aquí.
+  Comparados los respaldos del 5, 10 y 22 de diciembre y el dato del 26
+  (`db/inventario_00_diagnostico.sql`, solo lee), no hay ningún salto: del 22 al 26 bajó casi lo
+  mismo que se vendió, sin productos nuevos ni cambios de precio. Falta que el dueño diga dónde vio
+  la cifra anterior. Las cifras no van aquí.
 - **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** desplegado
   ese mismo día, con las tiendas cerradas. No lleva SQL. Probado con el token de
   verdad. Falta entregarlo («Pendiente del módulo 26»).
@@ -30,8 +32,11 @@ propuestas ni identificadores de servicios.
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `a9d4d83`, desplegado el 2026-12-24 hacia las
-  22:15 (hora de Caracas, aprobado por Luis, tiendas cerradas): módulo 26, inventario para el
+- **Producción:** `pos.ganeshastores.com`, commit `815dbd8`, desplegado el 2026-12-26 a las 22:27
+  (hora de Caracas, aprobado por Luis, tiendas cerradas): módulo 27. Sin cambios de dependencias.
+  Comprobado desde fuera: `/login` 200; `/inventory`, `/traslados`, `/pos` y `/vendido` sin sesión
+  redirigen a `/login`; la tienda en línea responde 200. Las dos instancias en línea y sin errores
+  nuevos en el log. Antes: `a9d4d83` (2026-12-24, hacia las 22:15, aprobado por Luis, tiendas cerradas): módulo 26, inventario para el
   asistente de Instagram. Sin cambios de dependencias. Comprobado desde fuera: `/login` 200,
   `/dashboard` y `/pos` sin sesión redirigen a `/login`, `/api/instagram/inventario` sin token o con
   uno falso da 401 y con POST o DELETE 405, `/api/mcp` (POST) y `/api/fin-agent/context` sin token
@@ -51,9 +56,9 @@ propuestas ni identificadores de servicios.
   Antes, `75ede87` (2026-12-10, 22:46), con el arreglo de modo oscuro `0d81533`. Los módulos 20, 21
   y 22 entraron a las 22:31 con `5810e41`; antes estaba `8f8c9d4` (2026-12-07).
 - **Base de datos:** Supabase. El plan actual no hace copias automáticas.
-- **Último respaldo de la base:** 2026-12-22 (carpeta `20261222-1925`), completo (esquema y datos: 41
-  tablas, 35.533 filas), antes del SQL del módulo 24. El anterior es del 2026-12-10
-  (`20261210-2116`). El del 2026-12-05 tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
+- **Último respaldo de la base:** 2026-12-26 (carpeta `20261226-2118`), completo (esquema y datos: 41
+  tablas, 36.478 filas), antes del SQL del módulo 27. Los anteriores son del 2026-12-22
+  (`20261222-1925`) y del 2026-12-10 (`20261210-2116`). El del 2026-12-05 tiene una restauración ensayada en local. Se hace a mano (`respaldo-pos.ps1`); el
   respaldo automático diario del equipo solo cifra y copia a OneDrive los volcados que ya existen,
   no vuelca la base. `respaldo-pos.ps1` se lanza en una ventana propia de PowerShell 7 (pide datos
   ocultos), no desde la sesión de Claude.
@@ -77,13 +82,11 @@ propuestas ni identificadores de servicios.
 
 ## Pendiente del módulo 27 (lo que pasas ya es de esa tienda)
 
-1. **Volcado de la base antes del SQL** (`respaldo-pos.ps1`, en su propia ventana). El último es del
-   2026-12-22.
-2. **SQL, con las tiendas cerradas y en este orden:** `db/traslados_02_propios.sql` y
-   `db/traslados_03_lo_ya_pasado.sql` (el dueño eligió que lo ya pasado quede en la tienda donde
-   está). Guardar la lista que devuelve el 03 fuera del repo.
-3. **Desplegar**, con aprobación de Luis. Las tiendas recargan la página una vez.
-4. **Pruebas en la tienda:**
+Respaldo, SQL y despliegue hechos el 2026-12-26. La lista de lo que convirtió el 03, con los códigos
+nuevos, está guardada fuera del repo. Falta:
+
+1. Que las tiendas recarguen la página una vez.
+2. **Pruebas en la tienda:**
    - Enviar algo que la otra tienda ya tiene: pregunta «¿Unirlo?». Decir que sí y confirmar allá: se
      suma a su producto.
    - Enviar parte de algo que la otra tienda no tiene y confirmar: allá sale con código propio y
@@ -238,6 +241,8 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 | Archivo | Aplicado el | Cómo consta |
 |---|---|---|
+| `db/traslados_02_propios.sql` (módulo 27) | 2026-12-26 | Verificación: `llegadas_nuevas`, `recibir`, `deshacer`, `abiertas` y `ayudantes_cerrados` en true; `ya_pasado`: 36 productos (24 en Juguetes, 12 en Ropa) |
+| `db/traslados_03_lo_ya_pasado.sql` (módulo 27, una sola vez) | 2026-12-26 | Verificación: `suma_igual` en true, `siguen_ajenos` 0, `con_copia_propia` 23, `cambiaron_de_tienda` 13 (los 36 del 02) |
 | `db/crediagro_01_enum.sql` (módulo 25) | 2026-12-23 | Verificación: `metodo_crediagro` en true |
 | `db/crediagro_02_interruptor.sql` (módulo 25) | 2026-12-23 | Verificación: `columna` y `regla` en true, `tiendas_encendidas` 2, `tiendas` 2 |
 | `db/ventas_correccion_02_inicial_cashea.sql` (versión del módulo 25) | 2026-12-23 | Verificación: `funcion`, `corrige_inicial`, `con_crediagro`, `cerrada_para_anon` y `abierta_para_dueno` en true |
@@ -292,7 +297,8 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   con un producto de la otra tienda. Para la revisión del inventario, Luis autorizó leer de los
   volcados solo productos, stock, precios, cantidades vendidas y traslados, en una base local sin
   red que se borró al terminar. Los cambios de stock no guardan quién los hizo ni cuándo: queda como
-  posible mejora.
+  posible mejora. Esa misma noche Luis hizo el respaldo y aplicó el 02 y el 03, con las tiendas
+  cerradas, y se desplegó `815dbd8`.
 - **2026-12-24, módulo 26.** Pidieron una ruta de solo lectura para que el asistente de Instagram
   consulte el inventario. Decisiones: token propio, guardado en el servidor solo como sha256 (sin
   tabla nueva, así que sin SQL); separado de Finanzas; talla por rangos, porque una lectura de datos
