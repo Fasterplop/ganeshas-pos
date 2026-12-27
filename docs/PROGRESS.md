@@ -296,8 +296,8 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
   2026-12-22) eran idénticas a las del repo. Hasta ese respaldo nadie había unido nunca una pieza
   con un producto de la otra tienda. Para la revisión del inventario, Luis autorizó leer de los
   volcados solo productos, stock, precios, cantidades vendidas y traslados, en una base local sin
-  red que se borró al terminar. Los cambios de stock no guardan quién los hizo ni cuándo: queda como
-  posible mejora. Esa misma noche Luis hizo el respaldo y aplicó el 02 y el 03, con las tiendas
+  red que se borró al terminar. Los cambios de stock no guardan quién los hizo ni cuándo; Luis
+  decidió no proponer esa mejora. Esa misma noche Luis hizo el respaldo y aplicó el 02 y el 03, con las tiendas
   cerradas, y se desplegó `815dbd8`.
 - **2026-12-24, módulo 26.** Pidieron una ruta de solo lectura para que el asistente de Instagram
   consulte el inventario. Decisiones: token propio, guardado en el servidor solo como sha256 (sin
