@@ -8,8 +8,8 @@ propuestas ni identificadores de servicios.
 
 ## Estado (2026-12-30)
 
-- **Páginas en el módulo 26 y Gani fuera del teléfono, pedidos del 2026-12-30:** programado y
-  probado, **sin desplegar**. No lleva SQL. El asistente de Instagram puede pedir hasta 100
+- **Páginas en el módulo 26 y Gani fuera del teléfono, pedidos del 2026-12-30:** desplegado
+  ese mismo día. No lleva SQL. El asistente de Instagram puede pedir hasta 100
   productos por página y seguir con `offset`; Gani queda solo en la computadora.
 - **Módulo 27 (lo que pasas a la otra tienda ya es de esa tienda), aprobado por el dueño:**
   SQL aplicado y desplegado el 2026-12-26, con las tiendas cerradas. Faltan las pruebas en la
@@ -34,8 +34,14 @@ propuestas ni identificadores de servicios.
   mismo día; desde el 2026-12-14, en el teléfono solo lo ve el dueño, y cada venta lleva su
   desglose. Faltan las pruebas en la tienda («Pendiente del módulo 23»).
 
-- **Producción:** `pos.ganeshastores.com`, commit `815dbd8`, desplegado el 2026-12-26 a las 22:27
-  (hora de Caracas, aprobado por Luis, tiendas cerradas): módulo 27. Sin cambios de dependencias.
+- **Producción:** `pos.ganeshastores.com`, commit `93d071b`, desplegado el 2026-12-30 a las 11:36
+  (hora de Caracas, a pedido de Luis, con las tiendas abiertas y el servidor sin carga; la recarga de
+  pm2 es escalonada): páginas en el módulo 26 y Gani fuera del teléfono. Sin cambios de dependencias.
+  Comprobado desde fuera: `/login` 200; `/dashboard`, `/pos`, `/inventory` y `/finanzas` sin sesión
+  redirigen a `/login`; `/api/asistente` y `/api/mcp` (POST) sin sesión dan 401;
+  `/api/instagram/inventario` sin token o con uno falso, 401, y con POST, 405; la tienda en línea
+  responde 200. Las dos instancias en línea y sin errores nuevos en el log. Antes: `815dbd8`
+  (2026-12-26, 22:27, aprobado por Luis, tiendas cerradas): módulo 27. Sin cambios de dependencias.
   Comprobado desde fuera: `/login` 200; `/inventory`, `/traslados`, `/pos` y `/vendido` sin sesión
   redirigen a `/login`; la tienda en línea responde 200. Las dos instancias en línea y sin errores
   nuevos en el log. Antes: `a9d4d83` (2026-12-24, hacia las 22:15, aprobado por Luis, tiendas cerradas): módulo 26, inventario para el
@@ -108,7 +114,9 @@ nuevos, está guardada fuera del repo. Falta:
 4. **Probado con el token de verdad el 2026-12-24** (lo ejecutó Luis): responde 200 con productos,
    precio y unidades por tienda. Falta comparar un producto con Inventario.
 5. **Entregado:** el asistente ya lo usa (2026-12-30).
-6. **Páginas (2026-12-30):** falta desplegar y que el asistente confirme que recibe 100 por página.
+6. **Páginas, desplegadas el 2026-12-30** (`93d071b`). En el log del servidor, la misma consulta del
+   asistente (`limite=100`) pasó a responder unas cinco veces más datos: ya recibe los 100. Falta
+   verlo pedir la segunda página (`offset=100`); eso lo programa quien lleva el asistente.
 
 ## Pendiente del módulo 25 (Crediagro en la caja)
 
