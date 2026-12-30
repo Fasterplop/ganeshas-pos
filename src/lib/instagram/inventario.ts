@@ -9,13 +9,17 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { activeStores } from '@/lib/asistente/tiendas';
 import { accentTolerant, cleanTerm, ilikeWords } from '@/lib/search';
 
-export const LIMITE_MAXIMO = 20;
+/** Productos por página. Sin `limite` siguen saliendo 20. */
+export const LIMITE_MAXIMO = 100;
+export const LIMITE_POR_DEFECTO = 20;
 
 export interface Busqueda {
   texto: string;
   talla?: string;
   color?: string;
   limite: number;
+  /** Cuántos resultados saltar: 0 la primera página, 100 la segunda… */
+  offset: number;
 }
 
 export interface ProductoInstagram {
@@ -80,8 +84,13 @@ export async function buscarInventario(
   if (busqueda.talla) consulta = consulta.filter('talla', 'imatch', patronTalla(busqueda.talla));
   if (busqueda.color) consulta = consulta.ilike('color', patronColor(busqueda.color));
 
+  // El código es único en la base: con él, el orden es siempre el mismo y las
+  // páginas no se repiten. Se pide uno de más para saber si hay otra página.
   const [productos, tiendas] = await Promise.all([
-    consulta.order('name').order('sku_barcode').limit(busqueda.limite + 1),
+    consulta
+      .order('name')
+      .order('sku_barcode')
+      .range(busqueda.offset, busqueda.offset + busqueda.limite),
     activeStores(db),
   ]);
   if (productos.error) throw new Error(`productos: ${productos.error.message}`);

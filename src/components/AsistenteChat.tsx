@@ -1,16 +1,15 @@
 'use client';
 
 // Gani 🐘: el chat del POS, en todas las pantallas del panel y para todos los
-// roles. En la computadora se abre con el botón flotante de abajo a la
-// derecha; en el teléfono, con «Gani», al final del menú de arriba
-// (TopBarMenu), para no tapar la pantalla (pedido del 2026-12-11). Qué puede
-// responder lo decide el servidor (/api/asistente) según el rol, no esta pantalla.
+// roles. Solo en la computadora, con el botón flotante de abajo a la derecha:
+// en el teléfono (menos de 768 px, como en lib/phoneMode) no está, por pedido
+// del 2026-12-30. Qué puede responder lo decide el servidor (/api/asistente)
+// según el rol, no esta pantalla.
 //
 // La conversación vive solo en esta pestaña (estado de React): no se guarda
 // en la base ni en el navegador. Al servidor se le mandan los últimos turnos.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePOSStore } from '@/store/usePOSStore';
-import { useGaniStore } from '@/store/useGaniStore';
 import { GANI_EMOJI, GANI_NAME } from '@/lib/asistente/gani';
 import type { AppRole } from '@/lib/roles';
 
@@ -46,9 +45,7 @@ function renderTexto(texto: string): ReactNode[] {
 
 export default function AsistenteChat({ role, nombre }: { role: AppRole; nombre?: string | null }) {
   const currentStore = usePOSStore((s) => s.currentStore);
-  // Abierto/cerrado compartido con el menú del teléfono (TopBarMenu).
-  const open = useGaniStore((s) => s.open);
-  const setOpen = useGaniStore((s) => s.setOpen);
+  const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -97,12 +94,12 @@ export default function AsistenteChat({ role, nombre }: { role: AppRole; nombre?
   }.`;
 
   return (
-    <div className="print:hidden">
+    <div className="hidden md:block print:hidden">
       {!open && (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 hidden md:flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-white shadow-lg shadow-teal-900/20 hover:bg-teal-800 active:scale-95 transition"
+          className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-teal-700 px-4 py-3 text-white shadow-lg shadow-teal-900/20 hover:bg-teal-800 active:scale-95 transition"
           aria-label={`Abrir ${GANI_NAME}, el asistente`}
         >
           <span className="text-xl leading-none">{GANI_EMOJI}</span>
@@ -112,7 +109,7 @@ export default function AsistenteChat({ role, nombre }: { role: AppRole; nombre?
 
       {open && (
         <div
-          className="fixed z-50 inset-x-2 bottom-2 top-16 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:h-[560px] flex flex-col rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
+          className="fixed z-50 bottom-5 right-5 w-[380px] h-[560px] flex flex-col rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
           role="dialog"
           aria-label={`${GANI_NAME}, el asistente`}
         >

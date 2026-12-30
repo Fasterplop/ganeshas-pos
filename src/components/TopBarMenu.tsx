@@ -11,8 +11,6 @@ import { buscarVentaEnTelefono, PHONE_SIMPLE_PATHS } from '@/lib/phoneMode';
 import { useNovedadesBadge } from '@/lib/useNovedadesBadge';
 import { useTrasladosBadge } from '@/lib/useTrasladosBadge';
 import { isMenuActive, visibleMenu, type MenuItem } from '@/lib/menu';
-import { useGaniStore } from '@/store/useGaniStore';
-import { GANI_EMOJI, GANI_NAME } from '@/lib/asistente/gani';
 
 type Role = AppRole;
 
@@ -26,17 +24,13 @@ interface TopBarMenuProps {
   canFiar?: boolean;
   /** Dueño, o con el permiso de Buscar venta (Usuarios). En este menú (el del teléfono) solo cuenta para el dueño. */
   canBuscarVenta?: boolean;
-  /** Gani está configurado (hay clave de OpenAI): va al final del menú (módulo 22). */
-  ganiEnabled?: boolean;
 }
 
-export default function TopBarMenu({ userRole, userName, stores, phoneSimple, canFiar, canBuscarVenta, ganiEnabled }: TopBarMenuProps) {
+export default function TopBarMenu({ userRole, userName, stores, phoneSimple, canFiar, canBuscarVenta }: TopBarMenuProps) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
   const { currentStore, setCurrentStore } = usePOSStore(); // <-- Estado global
-  const ganiOpen = useGaniStore((s) => s.open);
-  const setGaniOpen = useGaniStore((s) => s.setOpen);
   const novedades = useNovedadesBadge(userRole === 'owner');
   // Envíos que esperan que la tienda activa confirme.
   const porRecibir = useTrasladosBadge(currentStore?.id, userRole === 'owner' || userRole === 'cashier');
@@ -143,20 +137,6 @@ export default function TopBarMenu({ userRole, userName, stores, phoneSimple, ca
             </Link>
           );
         })}
-
-        {/* Gani 🐘 al final del menú: en el teléfono no hay botón flotante (AsistenteChat). */}
-        {ganiEnabled && (
-          <button
-            type="button"
-            onClick={() => setGaniOpen(!ganiOpen)}
-            className={`whitespace-nowrap inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm transition-colors ${
-              ganiOpen ? 'bg-teal-700 text-white font-semibold' : 'text-teal-100 hover:bg-teal-800'
-            }`}
-          >
-            <span className="text-base leading-none" aria-hidden>{GANI_EMOJI}</span>
-            {GANI_NAME}
-          </button>
-        )}
       </nav>
     </header>
   );

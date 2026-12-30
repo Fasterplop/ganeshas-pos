@@ -6,8 +6,11 @@ reglas de trabajo, en `CLAUDE.md`. Se actualiza al terminar cada sesión de trab
 El repositorio es público: aquí no van nombres de personas, cifras del negocio, precios de
 propuestas ni identificadores de servicios.
 
-## Estado (2026-12-26)
+## Estado (2026-12-30)
 
+- **Páginas en el módulo 26 y Gani fuera del teléfono, pedidos del 2026-12-30:** programado y
+  probado, **sin desplegar**. No lleva SQL. El asistente de Instagram puede pedir hasta 100
+  productos por página y seguir con `offset`; Gani queda solo en la computadora.
 - **Módulo 27 (lo que pasas a la otra tienda ya es de esa tienda), aprobado por el dueño:**
   SQL aplicado y desplegado el 2026-12-26, con las tiendas cerradas. Faltan las pruebas en la
   tienda («Pendiente del módulo 27»).
@@ -17,8 +20,7 @@ propuestas ni identificadores de servicios.
   mismo que se vendió, sin productos nuevos ni cambios de precio. Falta que el dueño diga dónde vio
   la cifra anterior. Las cifras no van aquí.
 - **Módulo 26 (inventario para el asistente de Instagram), pedido del 2026-12-24:** desplegado
-  ese mismo día, con las tiendas cerradas. No lleva SQL. Probado con el token de
-  verdad. Falta entregarlo («Pendiente del módulo 26»).
+  ese mismo día, con las tiendas cerradas. No lleva SQL. Entregado y en uso.
 - **Módulo 25 (Crediagro en la caja), aprobado por el dueño el 2026-12-23:** SQL aplicado y
   desplegado ese mismo día. Faltan las pruebas en la tienda («Pendiente del módulo 25»).
 - **Módulo 24 (cambios en los que sobra dinero, venta completa e Historial de devoluciones),
@@ -105,8 +107,8 @@ nuevos, está guardada fuera del repo. Falta:
    la página una vez.
 4. **Probado con el token de verdad el 2026-12-24** (lo ejecutó Luis): responde 200 con productos,
    precio y unidades por tienda. Falta comparar un producto con Inventario.
-5. **Entregar** la URL, el ejemplo (README, módulo 26) y el token, este último con un enlace de
-   1Password que caduque, nunca por el chat.
+5. **Entregado:** el asistente ya lo usa (2026-12-30).
+6. **Páginas (2026-12-30):** falta desplegar y que el asistente confirme que recibe 100 por página.
 
 ## Pendiente del módulo 25 (Crediagro en la caja)
 
@@ -288,6 +290,10 @@ el esquema de producción (solo lectura), no la fecha real de aplicación.
 
 ## Registro
 
+- **2026-12-30, páginas en el módulo 26 y Gani fuera del teléfono.** El asistente de Instagram
+  necesitaba recorrer búsquedas largas: el tope pasa de 20 a 100 y se añade `offset`. Sin parámetros
+  nuevos responde igual que antes, con el mismo formato. Gani se quita del menú del teléfono; con eso
+  sobra `useGaniStore`, que solo servía para abrirlo desde ese menú.
 - **2026-12-26, módulo 27 y revisión del inventario.** El dueño aprobó la propuesta del 2026-12-22 y
   pidió que, si la otra tienda ya tiene el producto, pregunte si se une. Decisiones: el producto
   cambia de tienda al confirmar, no al enviar (así «Falta algo» y «Deshacer» no cambian); lo ya

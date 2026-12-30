@@ -94,7 +94,6 @@ export default async function DashboardLayout({
         phoneSimple={phoneSimple}
         canFiar={canFiar}
         canBuscarVenta={canBuscarVenta}
-        ganiEnabled={isAppRole(profile.role) && openaiConfigured()}
       />
 
       <PhoneModeGuard enabled={phoneSimple} />
@@ -118,7 +117,7 @@ export default async function DashboardLayout({
       </StoreGuard>
 
       {/* Gani 🐘, el asistente (módulo 22). Qué responde lo decide /api/asistente según el rol.
-          Sin la clave de OpenAI en el servidor, no aparece. */}
+          Solo en la computadora. Sin la clave de OpenAI en el servidor, no aparece. */}
       {isAppRole(profile.role) && openaiConfigured() && (
         <AsistenteChat role={profile.role} nombre={profile.full_name?.split(' ')[0] ?? null} />
       )}
